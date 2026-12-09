@@ -8,6 +8,7 @@ import com.collabdoc.auth.JwtTokenProvider;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,10 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
  * <ul>
  *   <li>list versions and diff: any role (OWNER, EDITOR, VIEWER)</li>
  *   <li>create version and restore: OWNER or EDITOR only (VIEWER gets 403)</li>
+ *   <li>delete version: OWNER only (EDITOR and VIEWER get 403)</li>
  * </ul>
  *
- * <p>Restoring a version number that does not exist is answered with
- * <strong>404</strong>.</p>
+ * <p>Restoring or deleting a version number that does not exist is answered
+ * with <strong>404</strong>.</p>
  */
 @RestController
 @RequestMapping("/api/docs")
@@ -83,17 +85,49 @@ public class VersionController {
 
     /**
      * Restores an older version by appending operations to the op log, and
-     * returns the number of appended operations plus the automatic pre-restore
+     * returns the number of appended operations plus the pre-restore
      * checkpoint version number.
+     *
+     * <p>The optional body {@code {"checkpoint": true|false}} controls whether
+     * the replaced state is saved as a new version.  When the body is absent,
+     * or {@code checkpoint} is null, the default is {@code true} for backwards
+     * compatibility.  With {@code checkpoint: false} the response's
+     * {@code newVersionNo} is {@code 0}.</p>
      */
     @PostMapping("/{docId}/versions/{versionNo}/restore")
     public ResponseEntity<RestoreResult> restore(
             @PathVariable String docId,
             @PathVariable int versionNo,
+            @RequestBody(required = false) RestoreRequest request,
             @RequestHeader(name = "Authorization", required = false) String authorization) {
         String username = currentUser(authorization);
         requireWrite(requireRole(docId, username), "restore versions");
-        return ResponseEntity.ok(versionService.restore(docId, versionNo, username));
+        boolean checkpoint = (request == null || request.checkpoint() == null)
+                ? true
+                : request.checkpoint();
+        return ResponseEntity.ok(
+                versionService.restore(docId, versionNo, username, checkpoint));
+    }
+
+    /**
+     * Deletes one saved version.  Only the OWNER may delete; {@code op_log}
+     * and the document content are unaffected.
+     *
+     * @return 204 on success, 403 for EDITOR/VIEWER, 404 when the version does
+     *         not exist
+     */
+    @DeleteMapping("/{docId}/versions/{versionNo}")
+    public ResponseEntity<Void> delete(
+            @PathVariable String docId,
+            @PathVariable int versionNo,
+            @RequestHeader(name = "Authorization", required = false) String authorization) {
+        String username = currentUser(authorization);
+        DocRole role = requireRole(docId, username);
+        if (role != DocRole.OWNER) {
+            throw new AccessDeniedException("only OWNER may delete versions");
+        }
+        versionService.delete(docId, versionNo);
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -170,6 +204,9 @@ public class VersionController {
     }
 
     public record CreateVersionRequest(String label) {
+    }
+
+    public record RestoreRequest(Boolean checkpoint) {
     }
 
     public record ErrorResponse(String error) {

@@ -58,16 +58,18 @@
         <div class="panel-head">
           <h2>在线</h2>
           <span class="presence-count panel-sub">0</span>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
         </div>
         <ul id="presence-list" class="presence-list">
           <li class="presence-empty">暂无其他人在线</li>
         </ul>
       </section>
 
-      <section class="panel doc-panel" aria-label="文档选择">
+      <section id="doc-panel" class="panel doc-panel" aria-label="文档选择">
         <div class="panel-head">
           <h2>文档</h2>
           <span class="panel-sub">切换或新建</span>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
         </div>
 
         <form id="doc-form" class="doc-form" novalidate>
@@ -94,6 +96,7 @@
         <div class="panel-head">
           <h2>成员与授权</h2>
           <span class="panel-sub">仅 OWNER 可见</span>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
         </div>
         <ul id="members-list" class="members-list">
           <li class="members-empty">加载中…</li>
@@ -120,6 +123,7 @@
         <div class="panel-head">
           <h2>版本历史</h2>
           <span id="history-count" class="panel-sub">0</span>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
         </div>
 
         <form id="version-form" class="version-form" novalidate>
@@ -143,6 +147,13 @@
           </div>
           <div id="history-diff-body" class="history-diff-body"></div>
           <button id="version-restore" class="doc-btn" type="button">恢复到此版本</button>
+          <div id="restore-confirm-area" class="restore-confirm" hidden>
+            <label><input type="checkbox" id="restore-checkpoint"> 同时保存当前内容为可回退版本</label>
+            <div class="restore-confirm-actions">
+              <button id="restore-confirm" class="doc-btn doc-btn-primary" type="button">恢复</button>
+              <button id="restore-cancel" class="comment-action" type="button">取消</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -154,6 +165,7 @@
             <option value="all" selected>全部</option>
             <option value="resolved">已解决</option>
           </select>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
         </div>
 
         <p id="comment-anchor-hint" class="comment-anchor-hint">请先在文中放置光标</p>
@@ -178,9 +190,12 @@
       </section>
     </aside>
 
+    <div id="sidebar-resizer" role="separator" aria-orientation="vertical" title="拖拽调整宽度，双击恢复默认"></div>
+
     <main class="editor-area">
       <div id="editor" class="editor" contenteditable="false" role="textbox" aria-multiline="true" aria-label="协同编辑区" spellcheck="false"></div>
       <div id="remote-cursors" class="remote-cursors" aria-hidden="true"></div>
+      <div id="anchor-flash" class="anchor-flash" aria-hidden="true"></div>
     </main>
   </div>
 
@@ -202,5 +217,6 @@
   <script src="comments.js"></script>
   <script src="presence.js"></script>
   <script src="history.js"></script>
+  <script src="layout.js"></script>
 </body>
 </html>

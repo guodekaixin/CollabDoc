@@ -5,7 +5,8 @@
  *   GET    /api/docs/{docId}/versions
  *   POST   /api/docs/{docId}/versions                  {"label":"..."}
  *   GET    /api/docs/{docId}/versions/diff?from=N&to=current|M
- *   POST   /api/docs/{docId}/versions/{N}/restore
+ *   POST   /api/docs/{docId}/versions/{N}/restore      {"checkpoint":true|false}
+ *   DELETE /api/docs/{docId}/versions/{N}              (OWNER only)
  *
  * The current session comes from window.CollabDocBridge.getSession(), which
  * editor.js exposes.  State changes arrive as a `<app>:state` CustomEvent
@@ -32,11 +33,16 @@
   var diffClose = document.getElementById('history-diff-close');
   var diffBody = document.getElementById('history-diff-body');
   var restoreButton = document.getElementById('version-restore');
+  var restoreConfirmArea = document.getElementById('restore-confirm-area');
+  var restoreCheckpoint = document.getElementById('restore-checkpoint');
+  var restoreConfirm = document.getElementById('restore-confirm');
+  var restoreCancel = document.getElementById('restore-cancel');
 
   // A missing element must not break the rest of the page.
   if (!panel || !countEl || !form || !labelInput || !createButton ||
       !listEl || !messageEl || !diffPanel || !diffTitle || !toSelect ||
-      !diffClose || !diffBody || !restoreButton) {
+      !diffClose || !diffBody || !restoreButton || !restoreConfirmArea ||
+      !restoreCheckpoint || !restoreConfirm || !restoreCancel) {
     return;
   }
 
@@ -57,6 +63,7 @@
   var diffOpen = false;
   var creating = false;
   var restoring = false;
+  var deletingVersionNo = null;
 
   function readToken() {
     try {
@@ -216,6 +223,7 @@
     createButton.disabled = !ready || creating;
 
     restoreButton.disabled = !ready || restoring || !canWrite();
+    restoreConfirm.disabled = !ready || restoring || !canWrite();
 
     if (!loggedIn) {
       restoreButton.title = '请先登录后再恢复版本';
@@ -226,8 +234,12 @@
     } else if (!canWrite()) {
       restoreButton.title = '当前权限无法恢复版本，只有 OWNER 或 EDITOR 可以操作';
     } else {
-      restoreButton.title = '恢复到此版本（当前内容会先自动保存为可回退的检查点）';
+      restoreButton.title = '恢复到此版本（可选择是否先保存当前内容为检查点）';
     }
+  }
+
+  function hideRestoreConfirm() {
+    restoreConfirmArea.hidden = true;
   }
 
   // ---- Version list -------------------------------------------------------
@@ -316,11 +328,69 @@
       button.appendChild(preview);
       button.appendChild(meta);
       item.appendChild(button);
+
+      // Only the OWNER may delete a saved version.
+      if (currentRole === 'OWNER') {
+        item.style.display = 'flex';
+        item.style.alignItems = 'center';
+        item.style.gap = '6px';
+        button.style.flex = '1 1 auto';
+        button.style.width = 'auto';
+
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'comment-action comment-action-danger version-delete';
+        remove.textContent = '删除';
+        remove.title = '删除版本 v' + version.versionNo;
+        remove.dataset.versionNo = String(version.versionNo);
+        if (deletingVersionNo === version.versionNo) {
+          remove.disabled = true;
+        }
+        remove.addEventListener('click', function () {
+          deleteVersion(version.versionNo);
+        });
+        item.appendChild(remove);
+      }
+
       listEl.appendChild(item);
     });
   }
 
-  function loadVersionList() {
+  function deleteVersion(versionNo) {
+    if (deletingVersionNo !== null || currentRole !== 'OWNER') {
+      return;
+    }
+    var confirmed = window.confirm(
+      '删除版本 v' + versionNo + '? 不影响文档内容和操作日志。');
+    if (!confirmed) {
+      return;
+    }
+
+    deletingVersionNo = versionNo;
+    renderList();
+    notify('', '');
+
+    request('DELETE', '/' + encodeURIComponent(versionNo)).then(function (result) {
+      deletingVersionNo = null;
+      if (!result.ok) {
+        renderList();
+        notify(describeFailure(result), 'error');
+        return;
+      }
+
+      if (selectedVersionNo === versionNo) {
+        selectedVersionNo = null;
+        closeDiff();
+      }
+      loadVersionList().then(function (ok) {
+        if (ok) {
+          notify('已删除 v' + versionNo, 'ok');
+        }
+      });
+    });
+  }
+
+  function loadVersionList(quiet) {
     if (!loggedIn || !currentDocId) {
       return Promise.resolve(false);
     }
@@ -356,7 +426,9 @@
       loadedDocId = doc;
       listError = '';
       renderList();
-      notify('', '');
+      if (!quiet) {
+        notify('', '');
+      }
       updateDropdown();
 
       // A refresh (create/restore) must keep an open diff open.
@@ -404,6 +476,7 @@
     var same = selectedVersionNo === versionNo;
     selectedVersionNo = versionNo;
     diffOpen = true;
+    hideRestoreConfirm();
 
     renderList();
     updateDropdown();
@@ -418,6 +491,7 @@
   function closeDiff() {
     diffOpen = false;
     diffPanel.hidden = true;
+    hideRestoreConfirm();
     diffBody.textContent = '';
     diffTitle.textContent = '版本对比';
   }
@@ -562,7 +636,7 @@
       notify(versionNo !== null ? '已保存 v' + versionNo : '已保存版本', 'ok');
 
       // The list refresh re-opens the current diff itself when one is open.
-      loadVersionList();
+      loadVersionList(true);
     });
   });
 
@@ -581,18 +655,37 @@
       return;
     }
 
-    var versionNo = selectedVersionNo;
-    var confirmed = window.confirm(
-      '恢复到此版本?\n当前内容会自动保存为一个可回退的版本。');
-    if (!confirmed) {
+    // Inline confirm, so the user can decide about the checkpoint.
+    restoreCheckpoint.checked = false;
+    restoreConfirmArea.hidden = false;
+    restoreConfirm.disabled = !canWrite() || restoring;
+    restoreConfirm.focus();
+  });
+
+  restoreCancel.addEventListener('click', function () {
+    hideRestoreConfirm();
+  });
+
+  restoreConfirm.addEventListener('click', function () {
+    if (selectedVersionNo === null || restoring) {
       return;
     }
+    if (!loggedIn || !currentDocId || !canWrite()) {
+      hideRestoreConfirm();
+      notify('无权进行此操作', 'error');
+      return;
+    }
+
+    var versionNo = selectedVersionNo;
+    var checkpoint = Boolean(restoreCheckpoint.checked);
+    hideRestoreConfirm();
 
     restoring = true;
     updatePermissions();
     notify('', '');
 
-    request('POST', '/' + encodeURIComponent(versionNo) + '/restore')
+    request('POST', '/' + encodeURIComponent(versionNo) + '/restore',
+      { checkpoint: checkpoint })
       .then(function (result) {
         restoring = false;
         updatePermissions();
@@ -608,21 +701,21 @@
         var appended = typeof data.appendedOperations === 'number'
           ? data.appendedOperations
           : 0;
-        var checkpoint = typeof data.newVersionNo === 'number'
+        var newVersionNo = typeof data.newVersionNo === 'number'
           ? data.newVersionNo
-          : null;
+          : 0;
 
         var message = '已恢复 v' + restored + '，追加 ' + appended + ' 个操作';
-        if (checkpoint !== null) {
-          message += '，检查点 v' + checkpoint + '（可再次恢复以撤销）';
+        if (newVersionNo === 0) {
+          message += '（未创建检查点）';
         } else {
-          message += '（可再次恢复以撤销）';
+          message += '，检查点 v' + newVersionNo + '（可再次恢复以撤销）';
         }
         notify(message, 'ok');
 
         // The editor updates itself through the room broadcast; only refresh
         // our list.  An open diff is re-loaded by loadVersionList().
-        loadVersionList();
+        loadVersionList(true);
       });
   });
 
@@ -647,9 +740,11 @@
     diffOpen = false;
     creating = false;
     restoring = false;
+    deletingVersionNo = null;
     loadSeq += 1;
     diffSeq += 1;
 
+    hideRestoreConfirm();
     countEl.textContent = '0';
     listEl.textContent = '';
     notify('', '');
@@ -700,7 +795,9 @@
       listError = '';
       selectedVersionNo = null;
       diffOpen = false;
+      deletingVersionNo = null;
       diffPanel.hidden = true;
+      hideRestoreConfirm();
       diffBody.textContent = '';
       diffTitle.textContent = '版本对比';
       loadSeq += 1;

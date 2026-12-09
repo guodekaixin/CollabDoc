@@ -56,7 +56,7 @@
     0 12px 32px -12px rgba(17, 24, 39, 0.18);
 
   --ring: 0 0 0 3px var(--accent-ring);
-  --sidebar-width: 304px;
+  --sidebar-width: 320px;
 
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
@@ -425,11 +425,13 @@ select:focus-visible,
 .app-shell {
   flex: 1 1 auto;
   min-height: 0;
-  display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  display: flex;
+  flex-direction: row;
 }
 
 .sidebar {
+  width: var(--sidebar-width, 320px);
+  flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -439,7 +441,44 @@ select:focus-visible,
   gap: var(--space-3);
   padding: var(--space-4);
   background: var(--surface-subtle);
-  border-right: 1px solid var(--border);
+}
+
+/* WO-23: drag handle between the sidebar and the writing canvas.  The visible
+   hairline lives in ::before so the 5px hit area stays easy to grab. */
+#sidebar-resizer {
+  position: relative;
+  flex: 0 0 5px;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+#sidebar-resizer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--border);
+  transition: background-color var(--ease);
+}
+
+#sidebar-resizer:hover,
+#sidebar-resizer.dragging {
+  background: var(--accent-soft);
+}
+
+#sidebar-resizer:hover::before,
+#sidebar-resizer.dragging::before {
+  background: var(--accent);
+}
+
+/* While dragging, keep the resize cursor and stop selecting editor text. */
+body.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .panel {
@@ -454,17 +493,59 @@ select:focus-visible,
 .panel-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 2px 10px;
   margin-bottom: var(--space-3);
+  min-width: 0;
 }
 
 .panel-head h2 {
-  margin: 0;
+  margin: 0 auto 0 0;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.01em;
+}
+
+/* WO-23: small square collapse/expand control at the right end of a head. */
+.panel-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--ease), border-color var(--ease),
+    color var(--ease);
+}
+
+.panel-toggle:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.panel-toggle:active {
+  transform: translateY(1px);
+}
+
+.panel.collapsed > :not(.panel-head) {
+  display: none !important;
+}
+
+.panel.collapsed .panel-head {
+  margin-bottom: 0;
 }
 
 .panel-sub {
@@ -639,6 +720,7 @@ select:focus-visible,
 
 .editor-area {
   position: relative;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -960,8 +1042,13 @@ select:focus-visible,
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  cursor: pointer;
   transition: background-color var(--ease), border-color var(--ease),
     opacity var(--ease);
+}
+
+.comment:hover {
+  border-color: var(--accent-border);
 }
 
 .comment[data-resolved="true"] {
@@ -1278,11 +1365,74 @@ select:focus-visible,
   box-shadow: var(--shadow-xs);
 }
 
+/* WO-22: bright bar flashing the anchor of a clicked comment.  The mobile
+   layout scrolls .editor-area, so the marker is positioned in scrollable
+   content coordinates just like .remote-caret, and never intercepts clicks. */
+.anchor-flash {
+  position: absolute;
+  width: 3px;
+  min-height: 12px;
+  border-radius: 2px;
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35),
+    0 0 12px 2px rgba(245, 158, 11, 0.7);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.anchor-flash::after {
+  content: "评论锚点";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 4px;
+  padding: 1px 6px;
+  max-width: 40vw;
+  border-radius: 999px;
+  background: #b45309;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: var(--shadow-xs);
+}
+
+.anchor-flash.active {
+  opacity: 1;
+  animation: anchor-flash-pulse 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes anchor-flash-pulse {
+  from {
+    background: #f59e0b;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35),
+      0 0 8px 1px rgba(245, 158, 11, 0.55);
+  }
+  to {
+    background: #ef4444;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.45),
+      0 0 16px 3px rgba(239, 68, 68, 0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anchor-flash.active {
+    animation: none;
+    background: #ef4444;
+  }
+}
+
 /* --------------------------------------------------------------------------
    Responsive
    -------------------------------------------------------------------------- */
 
-@media (max-width: 900px) {
+@media (max-width: 767px) {
   body {
     height: auto;
     min-height: 100vh;
@@ -1296,13 +1446,19 @@ select:focus-visible,
     min-height: 0;
   }
 
+  /* Below 768px the sidebar is full width, so dragging makes no sense. */
+  #sidebar-resizer {
+    display: none;
+  }
+
   .sidebar {
+    width: auto;
+    max-width: 100%;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     align-items: start;
     overflow: visible;
     padding: var(--space-3) var(--space-4);
-    border-right: none;
     border-bottom: 1px solid var(--border);
   }
 

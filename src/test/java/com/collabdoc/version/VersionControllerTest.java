@@ -3,6 +3,7 @@ package com.collabdoc.version;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -185,6 +186,85 @@ class VersionControllerTest {
         assertEquals("hello world", documentStore.restore(DOC).content());
         assertEquals(VersionService.PRE_RESTORE_LABEL,
                 listVersions(ownerToken).get(0).get("label").asText());
+    }
+
+    @Test
+    void restoreWithoutCheckpointCreatesNoVersionAndReturnsZero() throws Exception {
+        createVersion(ownerToken, "v1");
+        appendToHello(" world");
+        createVersion(ownerToken, "v2");
+
+        mockMvc.perform(post("/api/docs/{docId}/versions/{versionNo}/restore", DOC, 1)
+                        .header("Authorization", bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"checkpoint\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.restoredVersionNo").value(1))
+                .andExpect(jsonPath("$.newVersionNo").value(0));
+
+        assertEquals("hello", documentStore.restore(DOC).content());
+        JsonNode list = listVersions(ownerToken);
+        assertEquals(2, list.size(), "no checkpoint version may be created");
+        assertEquals(2, list.get(0).get("versionNo").asInt());
+        assertEquals(1, list.get(1).get("versionNo").asInt());
+    }
+
+    @Test
+    void restoreWithExplicitCheckpointStillCreatesOne() throws Exception {
+        createVersion(ownerToken, "v1");
+        appendToHello(" world");
+        createVersion(ownerToken, "v2");
+
+        mockMvc.perform(post("/api/docs/{docId}/versions/{versionNo}/restore", DOC, 1)
+                        .header("Authorization", bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"checkpoint\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.newVersionNo").value(3));
+
+        JsonNode list = listVersions(ownerToken);
+        assertEquals(3, list.size());
+        assertEquals(3, list.get(0).get("versionNo").asInt());
+        assertEquals(VersionService.PRE_RESTORE_LABEL,
+                list.get(0).get("label").asText());
+    }
+
+    @Test
+    void ownerCanDeleteAVersion() throws Exception {
+        createVersion(ownerToken, "v1");
+        createVersion(ownerToken, "v2");
+
+        mockMvc.perform(delete("/api/docs/{docId}/versions/{versionNo}", DOC, 1)
+                        .header("Authorization", bearer(ownerToken)))
+                .andExpect(status().isNoContent());
+
+        JsonNode list = listVersions(ownerToken);
+        assertEquals(1, list.size());
+        assertEquals(2, list.get(0).get("versionNo").asInt());
+    }
+
+    @Test
+    void editorAndViewerCannotDeleteAVersion() throws Exception {
+        createVersion(ownerToken, "v1");
+
+        mockMvc.perform(delete("/api/docs/{docId}/versions/{versionNo}", DOC, 1)
+                        .header("Authorization", bearer(editorToken)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/docs/{docId}/versions/{versionNo}", DOC, 1)
+                        .header("Authorization", bearer(viewerToken)))
+                .andExpect(status().isForbidden());
+
+        assertEquals(1, listVersions(ownerToken).size());
+    }
+
+    @Test
+    void deleteOfUnknownVersionReturnsNotFound() throws Exception {
+        createVersion(ownerToken, "v1");
+
+        mockMvc.perform(delete("/api/docs/{docId}/versions/{versionNo}", DOC, 99)
+                        .header("Authorization", bearer(ownerToken)))
+                .andExpect(status().isNotFound());
     }
 
     @Test

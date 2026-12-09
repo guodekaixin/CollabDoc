@@ -31,7 +31,13 @@
   const ROLE_EDITOR = 'EDITOR';
   const ROLE_VIEWER = 'VIEWER';
 
+  // WO-22: a comment click asks for a bright flash at its CharId anchor.
+  const FOCUS_ANCHOR_EVENT = 'collabdoc:focus-anchor';
+  const ANCHOR_FLASH_MS = 4000;
+
   const editor = document.getElementById('editor');
+  const editorArea = document.querySelector('.editor-area');
+  const anchorFlashEl = document.getElementById('anchor-flash');
   const statusbar = document.getElementById('statusbar');
   const connectionEl = document.getElementById('status-connection');
   const docEl = document.getElementById('status-doc');
@@ -982,19 +988,92 @@
     return operations;
   }
 
+  /**
+   * Text offset of the caret inside #editor, measured in characters.  Returns
+   * null when the selection is not inside the editor.
+   */
+  function caretTextOffset() {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) {
+      return null;
+    }
+    const range = selection.getRangeAt(0);
+    const node = range.startContainer;
+    if (!node || (node !== editor && !editor.contains(node))) {
+      return null;
+    }
+    const before = document.createRange();
+    before.selectNodeContents(editor);
+    try {
+      before.setEnd(range.startContainer, range.startOffset);
+    } catch (error) {
+      return null;
+    }
+    return before.toString().length;
+  }
+
+  /** Puts the caret `offset` characters into the (plain) editor text. */
+  function restoreCaretAt(offset) {
+    const selection = window.getSelection();
+    if (!selection) {
+      return;
+    }
+    const position = Math.max(0, Math.min(offset, editor.textContent.length));
+    const range = document.createRange();
+    if (editor.firstChild && editor.firstChild.nodeType === Node.TEXT_NODE) {
+      range.setStart(editor.firstChild, position);
+    } else {
+      range.setStart(editor, 0);
+    }
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  /**
+   * Repairs a polluted editor DOM.  A rich-text paste (from before this
+   * handler existed, or a browser that ignores the paste hook) or a non-text
+   * drop can leave <div>/<span>/<img> nodes behind, but the diff, visibleIds
+   * mapping and anchorAtCaret() all assume exactly one text node.
+   *
+   * Returns true when the DOM was rewritten; the caller must then wait for the
+   * next input event before diffing, so the caret stays where the user left it.
+   */
+  function normalizeEditorDom() {
+    const nodes = editor.childNodes;
+    if (nodes.length === 0 ||
+        (nodes.length === 1 && nodes[0].nodeType === Node.TEXT_NODE)) {
+      return false;
+    }
+    const offset = caretTextOffset();
+    const text = editor.textContent;
+    editor.textContent = text;
+    if (offset !== null) {
+      restoreCaretAt(offset);
+    }
+    return true;
+  }
+
   function handleInput() {
     if (!canWrite()) {
       renderFromCrdt();
       return;
     }
 
-    const current = editor.innerText;
+    // Never diff against a mutated DOM: flatten it to plain text first.
+    if (normalizeEditorDom()) {
+      return;
+    }
+
+    // CRDT content is plain text with no newline normalisation, so
+    // textContent (not innerText) is the correct "current" side of the diff.
+    const current = editor.textContent;
     if (current === renderedText) {
       refreshCharCount();
       return;
     }
 
-    // Guards against innerText normalisation quirks: nothing to do.
+    // Guards against DOM/CRDT drift: nothing to do.
     if (current === crdt.content()) {
       renderedText = current;
       refreshCharCount();
@@ -1017,6 +1096,43 @@
       sendOperation(operation);
     }
     refreshCharCount();
+  }
+
+  /**
+   * Clipboard paste: keep only text/plain.  text/html is never read, so the
+   * editor cannot receive <img>/<span> nodes from clipboard data.  Inserting
+   * through execCommand keeps the caret natural and lets the normal input
+   * event drive diffToOperations().
+   */
+  function handlePaste(event) {
+    event.preventDefault();
+    const clipboardData = event.clipboardData;
+    if (!clipboardData || !canWrite()) {
+      return;
+    }
+    const text = clipboardData.getData('text/plain');
+    if (!text) {
+      // Clipboard holds only HTML/image data: insert nothing.
+      return;
+    }
+    document.execCommand('insertText', false, text);
+  }
+
+  /**
+   * Drag/drop: the same plain-text-only policy.  The default drop is always
+   * prevented, so file and image drops are ignored.
+   */
+  function handleDrop(event) {
+    event.preventDefault();
+    const dataTransfer = event.dataTransfer;
+    if (!dataTransfer || !canWrite()) {
+      return;
+    }
+    const text = dataTransfer.getData('text/plain');
+    if (!text) {
+      return;
+    }
+    document.execCommand('insertText', false, text);
   }
 
   // ---- Remote input: apply -> re-render -----------------------------------
@@ -1327,6 +1443,8 @@
   // ---- Boot ---------------------------------------------------------------
 
   editor.addEventListener('input', handleInput);
+  editor.addEventListener('paste', handlePaste);
+  editor.addEventListener('drop', handleDrop);
 
   authForm.addEventListener('submit', function (event) {
     event.preventDefault();
@@ -1388,6 +1506,116 @@
   } else {
     setNotice(authMessageEl, '请先登录或注册，然后开始协同编辑。', 'info');
   }
+
+  // ---- Comment anchor flash (WO-22) ---------------------------------------
+  //
+  // comments.js asks the bridge to point at a comment's stored CharId.  The
+  // CharId is mapped back to an index in visibleIds (the same technique
+  // presence.js uses for remote carets), measured in the DOM, and drawn as an
+  // absolutely positioned bar over the editor area.  The marker is decorative:
+  // it never touches #editor's textContent or the selection.
+
+  let anchorFlashTimer = 0;
+  // Set by the event listener during a synchronous dispatch; flashAnchor()
+  // reads it to return true/false while still emitting a real CustomEvent.
+  let anchorFlashHandled = false;
+
+  /** Index of `anchor` in visibleIds, or -1 when it is not visible. */
+  function visibleIndexFor(anchor) {
+    if (!anchor || typeof anchor.lamport !== 'number' ||
+        typeof anchor.siteId !== 'string') {
+      return -1;
+    }
+    for (let i = 0; i < visibleIds.length; i += 1) {
+      const id = visibleIds[i];
+      if (id && id.lamport === anchor.lamport && id.siteId === anchor.siteId) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** Shows the marker at `anchor`; returns false without flashing when lost. */
+  function flashAnchorAt(anchor, orphaned) {
+    if (orphaned === true) {
+      return false;
+    }
+    const offset = visibleIndexFor(anchor);
+    if (offset < 0 || !anchorFlashEl || !editorArea) {
+      return false;
+    }
+
+    const textNode = editor.firstChild;
+    if (!textNode || textNode.nodeType !== Node.TEXT_NODE) {
+      return false;
+    }
+    const length = textNode.textContent.length;
+    if (offset >= length) {
+      return false;
+    }
+
+    const range = document.createRange();
+    try {
+      range.setStart(textNode, offset);
+      range.setEnd(textNode, offset + 1);
+    } catch (error) {
+      return false;
+    }
+    const rect = range.getBoundingClientRect();
+    if (!rect) {
+      return false;
+    }
+
+    // Coordinates are relative to .editor-area's padding box and expressed in
+    // scrollable-content space, matching the remote-caret overlay.
+    const areaRect = editorArea.getBoundingClientRect();
+    let height = rect.height;
+    if (!height) {
+      const lineHeight = parseFloat(window.getComputedStyle(editor).lineHeight);
+      height = lineHeight || 20;
+    }
+    const left = rect.left - areaRect.left + editorArea.scrollLeft;
+    const top = rect.top - areaRect.top + editorArea.scrollTop;
+
+    anchorFlashEl.style.left = left + 'px';
+    anchorFlashEl.style.top = top + 'px';
+    anchorFlashEl.style.height = Math.max(height, 12) + 'px';
+
+    // Restart the pulse even when the same marker is clicked twice.
+    anchorFlashEl.classList.remove('active');
+    void anchorFlashEl.offsetWidth;
+    anchorFlashEl.classList.add('active');
+
+    // Bring the marker into view when it landed outside the visible box.
+    const viewTop = editorArea.scrollTop;
+    const viewBottom = viewTop + editorArea.clientHeight;
+    if (top < viewTop) {
+      editorArea.scrollTop = Math.max(0, top - 32);
+    } else if (top + height > viewBottom) {
+      editorArea.scrollTop = top + height - editorArea.clientHeight + 32;
+    }
+
+    if (anchorFlashTimer) {
+      window.clearTimeout(anchorFlashTimer);
+    }
+    anchorFlashTimer = window.setTimeout(function () {
+      anchorFlashTimer = 0;
+      anchorFlashEl.classList.remove('active');
+    }, ANCHOR_FLASH_MS);
+
+    return true;
+  }
+
+  window.addEventListener(FOCUS_ANCHOR_EVENT, function (event) {
+    const detail = event && event.detail ? event.detail : null;
+    if (!detail || typeof detail !== 'object') {
+      anchorFlashHandled = false;
+      return;
+    }
+    anchorFlashHandled = flashAnchorAt(
+      { lamport: detail.lamport, siteId: detail.siteId },
+      detail.orphaned === true);
+  });
 
   // ---- Comments bridge (WO-16) -------------------------------------------
   //
@@ -1451,6 +1679,32 @@
       };
     },
     getAnchor: anchorAtCaret,
+
+    /**
+     * Dispatches `<app>:focus-anchor` and reports synchronously whether the
+     * marker was actually shown.  `anchor` is a {lamport, siteId} CharId;
+     * `orphaned` comes from the comment.  A false return means the anchor is
+     * gone or not part of this replica, so the caller can show a fallback.
+     */
+    flashAnchor: function (anchor, orphaned) {
+      if (!anchor || typeof anchor.lamport !== 'number' ||
+          typeof anchor.siteId !== 'string') {
+        return false;
+      }
+      anchorFlashHandled = false;
+      try {
+        window.dispatchEvent(new CustomEvent(FOCUS_ANCHOR_EVENT, {
+          detail: {
+            lamport: anchor.lamport,
+            siteId: anchor.siteId,
+            orphaned: orphaned === true
+          }
+        }));
+      } catch (error) {
+        return false;
+      }
+      return anchorFlashHandled === true;
+    },
 
     /**
      * Sends one ephemeral AWARENESS_UPDATE frame.  Awareness is never queued:

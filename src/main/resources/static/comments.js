@@ -389,8 +389,39 @@
     button.className = 'comment-action' +
       (variant ? ' comment-action-' + variant : '');
     button.textContent = label;
+    // WO-22: the whole comment row flashes its anchor on click, so an action
+    // button must not also trigger that (回复/解决/删除 stay independent).
+    button.addEventListener('click', function (event) {
+      event.stopPropagation();
+    });
     button.addEventListener('click', handler);
     return button;
+  }
+
+  /**
+   * WO-22: asks editor.js to flash the comment's stored CharId anchor.  The
+   * bridge returns false when the anchor is orphaned or not visible in this
+   * replica, so a short fallback message is shown instead.
+   */
+  function focusCommentAnchor(comment) {
+    var bridge = window.CollabDocBridge;
+    var flashed = false;
+    if (bridge && typeof bridge.flashAnchor === 'function') {
+      try {
+        flashed = bridge.flashAnchor({
+          lamport: comment.anchorLamport,
+          siteId: comment.anchorSiteId
+        }, comment.orphaned === true) === true;
+      } catch (error) {
+        flashed = false;
+      }
+    }
+    if (flashed) {
+      return;
+    }
+    notify(comment.orphaned === true
+      ? '原文已删除，无法定位'
+      : '该位置不在当前文档中', 'error');
   }
 
   function renderComment(comment, context, depth) {
@@ -403,6 +434,16 @@
     if (comment.orphaned === true) {
       article.dataset.orphaned = 'true';
     }
+
+    // WO-22: clicking the comment row points the editor at its anchor.
+    article.addEventListener('click', function (event) {
+      var target = event.target;
+      if (target && target.closest &&
+          target.closest('.comment-actions, .comment-reply-form')) {
+        return;
+      }
+      focusCommentAnchor(comment);
+    });
 
     var head = document.createElement('div');
     head.className = 'comment-head';

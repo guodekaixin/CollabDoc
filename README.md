@@ -68,7 +68,10 @@ flowchart LR
 - **断线补发**：版本向量握手 + `findAfterVector`，补齐分区期间产生的缺失操作。
 - **评论/回复/解决/孤儿检测**：评论锚定 `(lamport, siteId)` CharId，被锚定字符删除后标记 `orphaned`。
 - **在线成员与光标感知**：`AWARENESS_UPDATE` / `AWARENESS` / `AWARENESS_SNAPSHOT`，内存态、不落库。
-- **版本历史/diff/恢复**：保存版本、行级 diff、append-only 恢复并自动生成 pre-restore checkpoint。
+- **版本历史/diff/恢复**：保存版本、行级 diff、append-only 恢复；恢复时可选择是否生成 pre-restore checkpoint（默认不生成），OWNER 可删除版本。
+- **评论锚点定位高亮**：点击评论在编辑器对应 CharId 位置显示醒目竖线。
+- **纯文本粘贴防御**：只取 `text/plain`，富文本/图片粘贴不会污染编辑器 DOM，避免光标寻址错位导致整段误删。
+- **侧栏折叠与宽度拖拽**：五个面板可独立收起/展开（状态持久化），拖拽分隔条调整宽度，双击复位。
 - **actuator health + Prometheus 指标**：`/actuator/health` 与 `/actuator/prometheus` 暴露自定义协作指标。
 - **Docker Compose 部署**：`docker compose up -d` 启动应用与 MySQL。
 
@@ -124,7 +127,7 @@ bash mvn17.sh -version
 bash mvn17.sh test
 ```
 
-当前结果：**140 个测试全部通过**（在原有 200 组 jqwik 随机并发序列 + 10 客户端并发压测之上，新增 ACL/JWT、评论、awareness、版本历史与向量同步的单元/集成测试）。测试 profile 使用 H2 内存库，schema 由 `src/main/resources/schema.sql` 自动初始化。
+当前结果：**148 个测试全部通过**（在原有 200 组 jqwik 随机并发序列 + 10 客户端并发压测之上，新增 ACL/JWT、评论、awareness、版本历史与向量同步的单元/集成测试，以及可选 checkpoint / 删除版本测试）。测试 profile 使用 H2 内存库，schema 由 `src/main/resources/schema.sql` 自动初始化。
 
 ### 2. 本机没有 MySQL 时启动（test profile + H2）
 
@@ -188,6 +191,7 @@ bash mvn17.sh spring-boot:run
 | `scripts/wo14-version-smoke.mjs` | 版本创建/列表/diff、append-only 恢复与权限 | 18082 |
 | `scripts/wo17-presence-ui-smoke.mjs` | 浏览器 + Node 客户端双向 presence（需浏览器状态文件） | 18087 |
 | `scripts/wo19-integration-smoke.mjs` | 三用户同房间串联评论/感知/版本/隔离 | 18089（`COLLABDOC_BASE` 可覆盖） |
+| `scripts/wo21-restore-delete-smoke.mjs` | 可选 checkpoint 恢复、版本删除权限与 404 | 18090（可覆盖） |
 
 ## 实测性能
 
@@ -257,7 +261,7 @@ src/test/java/com/.../
 - 墓碑只增不减，未实现物理 GC；长时间高频删除的文档需要配合完整状态快照或稳定前缀清理。
 - 压测覆盖算法层合并，不覆盖真实网络、数据库和前端渲染的端到端吞吐。
 - 没有邮件、通知或 webhook；协作提醒只在页面内展示。
-- 不支持富文本，编辑器只处理纯文本 contenteditable。
+- 不支持富文本，编辑器只处理纯文本 contenteditable；从网页复制内容时只会保留 `text/plain`，图片会被忽略。
 
 ## 凭证配置（重要）
 

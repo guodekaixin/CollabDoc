@@ -12,8 +12,9 @@ import org.springframework.stereotype.Repository;
  * JDBC storage for saved versions, in the same plain {@link JdbcTemplate}
  * style as {@code AclService} and {@code CommentRepository}.
  *
- * <p>Rows are insert-only: this repository deliberately exposes no update or
- * delete operation, matching the append-only nature of the underlying CRDT.</p>
+ * <p>Version rows are immutable snapshots.  They are independent of
+ * {@code op_log}, so deleting one only removes it from the version list and
+ * leaves the document content and operation history untouched.</p>
  */
 @Repository
 public class VersionRepository {
@@ -82,6 +83,17 @@ public class VersionRepository {
                 "SELECT COALESCE(MAX(version_no), 0) FROM doc_version WHERE doc_id = ?",
                 Integer.class, docId);
         return (max == null) ? 0 : max;
+    }
+
+    /**
+     * Deletes one version, scoped to its document.
+     *
+     * @return the number of rows removed (0 or 1)
+     */
+    public int delete(String docId, int versionNo) {
+        return jdbcTemplate.update(
+                "DELETE FROM doc_version WHERE doc_id = ? AND version_no = ?",
+                docId, versionNo);
     }
 
     /**

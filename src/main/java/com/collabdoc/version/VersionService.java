@@ -21,9 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
  * as a tombstone, and the authoritative state is the replay of {@code op_log}.
  * A restore therefore never rewrites history.  It computes the difference
  * between the current visible text and the target version's text, appends the
- * required INSERT/DELETE operations, and leaves every prior row untouched.  A
- * "pre-restore checkpoint" version of the replaced state is saved first, so the
- * restore itself can be undone.</p>
+ * required INSERT/DELETE operations, and leaves every prior row untouched.  By
+ * default a "pre-restore checkpoint" version of the replaced state is saved
+ * first, so the restore itself can be undone; callers may turn that off.</p>
  *
  * <p>Authorization is enforced by {@link VersionController}; this service only
  * enforces version-specific invariants.</p>
@@ -72,10 +72,22 @@ public class VersionService {
     }
 
     /**
+     * Restores {@code versionNo} and keeps the previous behaviour of saving a
+     * pre-restore checkpoint.  Equivalent to
+     * {@link #restore(String, int, String, boolean) restore(docId, versionNo,
+     * username, true)}.
+     */
+    @Transactional
+    public RestoreResult restore(String docId, int versionNo, String username) {
+        return restore(docId, versionNo, username, true);
+    }
+
+    /**
      * Restores {@code versionNo} by appending operations to {@code op_log}.
      *
      * <ol>
-     *   <li>Save a checkpoint of the state that is about to be replaced.</li>
+     *   <li>Optionally save a checkpoint of the state that is about to be
+     *       replaced (only when {@code checkpoint} is {@code true}).</li>
      *   <li>Replay the log into a fresh server replica.</li>
      *   <li>Align the visible characters with the target text using a longest
      *       common subsequence, so characters common to both versions keep
@@ -86,12 +98,18 @@ public class VersionService {
      *       it so connected editors converge without reconnecting.</li>
      * </ol>
      *
+     * @param checkpoint when {@code false}, no version is created and
+     *        {@link RestoreResult#newVersionNo()} is {@code 0}
      * @throws VersionNotFoundException when {@code versionNo} does not exist
      */
     @Transactional
-    public RestoreResult restore(String docId, int versionNo, String username) {
+    public RestoreResult restore(String docId, int versionNo, String username,
+                                 boolean checkpoint) {
         DocumentVersion target = requireVersion(docId, versionNo);
-        DocumentVersion checkpoint = createInternal(docId, username, PRE_RESTORE_LABEL);
+        int newVersionNo = 0;
+        if (checkpoint) {
+            newVersionNo = createInternal(docId, username, PRE_RESTORE_LABEL).versionNo();
+        }
 
         RgaDocument replica = documentStore.restore(docId);
         List<Operation> operations = planRestore(replica, target.content(), username, versionNo);
@@ -102,7 +120,21 @@ public class VersionService {
         // Only a live room needs to be updated; a later join replays op_log.
         roomManager.applyOperations(docId, operations);
 
-        return new RestoreResult(versionNo, operations.size(), checkpoint.versionNo());
+        return new RestoreResult(versionNo, operations.size(), newVersionNo);
+    }
+
+    /**
+     * Deletes one saved version.
+     *
+     * <p>Version rows are independent of {@code op_log}, so this changes
+     * neither the document content nor its operation history.</p>
+     *
+     * @throws VersionNotFoundException when {@code versionNo} does not exist
+     */
+    @Transactional
+    public void delete(String docId, int versionNo) {
+        requireVersion(docId, versionNo);
+        versionRepository.delete(docId, versionNo);
     }
 
     /**
