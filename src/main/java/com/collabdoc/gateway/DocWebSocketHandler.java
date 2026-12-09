@@ -1,6 +1,8 @@
 package com.collabdoc.gateway;
 
 import com.collabdoc.auth.DocRole;
+import com.collabdoc.awareness.AwarenessService;
+import com.collabdoc.awareness.Cursor;
 import com.collabdoc.crdt.Operation;
 import com.collabdoc.crdt.VectorClock;
 import com.collabdoc.metrics.CollabMetrics;
@@ -44,15 +46,18 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
     private final DocumentStore documentStore;
     private final CollabMetrics metrics;
+    private final AwarenessService awarenessService;
     private final ObjectMapper objectMapper;
 
     @Autowired
     public DocWebSocketHandler(RoomManager roomManager,
                                DocumentStore documentStore,
-                               CollabMetrics metrics) {
+                               CollabMetrics metrics,
+                               AwarenessService awarenessService) {
         this.roomManager = roomManager;
         this.documentStore = documentStore;
         this.metrics = metrics;
+        this.awarenessService = awarenessService;
         this.objectMapper = createObjectMapper();
     }
 
@@ -67,6 +72,17 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
 
     public DocWebSocketHandler(RoomManager roomManager) {
         this(roomManager, null, CollabMetrics.noop());
+    }
+
+    /**
+     * Test/embedded constructor: each handler gets its own awareness state.
+     * Production wiring uses the four-argument constructor so every handler
+     * shares the singleton {@link AwarenessService}.
+     */
+    public DocWebSocketHandler(RoomManager roomManager,
+                               DocumentStore documentStore,
+                               CollabMetrics metrics) {
+        this(roomManager, documentStore, metrics, new AwarenessService());
     }
 
     /**
@@ -90,6 +106,15 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
         }
         Room room = roomManager.join(docId, session);
         session.sendMessage(new TextMessage(welcomeMessage(docId)));
+
+        // Presence: register the joiner before building the snapshot so it
+        // includes itself, send it the snapshot right after WELCOME, then tell
+        // everyone else about the new full member list.  JOINS are never
+        // throttled.
+        awarenessService.join(docId, session);
+        session.sendMessage(new TextMessage(awarenessSnapshotMessage(docId)));
+        room.broadcast(awarenessMessage(docId), session);
+
         VectorClock vector = resolveVector(session);
         if (vector != null) {
             sendSync(session, docId, vector);
@@ -133,9 +158,19 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        // HANDSHAKE and SYNC are read-only protocol messages.  Everything
-        // else mutates the document and requires write access.
-        if (!"SYNC".equals(messageType) && resolveRole(session) == DocRole.VIEWER) {
+        // Dispatch awareness BEFORE the Operation path: it is an ephemeral
+        // presence message, not a document mutation.
+        if ("AWARENESS_UPDATE".equals(messageType)) {
+            handleAwarenessUpdate(session, room, docId, root);
+            return;
+        }
+
+        // HANDSHAKE, SYNC and AWARENESS_UPDATE are read-only protocol
+        // messages; a VIEWER (or anyone else) may send them.  Everything else
+        // mutates the document and requires write access.
+        if (!"SYNC".equals(messageType)
+                && !"AWARENESS_UPDATE".equals(messageType)
+                && resolveRole(session) == DocRole.VIEWER) {
             sendError(session, "VIEWER cannot edit this document");
             return;
         }
@@ -158,8 +193,22 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         String docId = resolveDocId(session);
-        if (docId != null) {
-            roomManager.leave(docId, session);
+        if (docId == null) {
+            return;
+        }
+        // Capture the room before dropping the session so the remaining
+        // members can be told about the departure.  LEAVES are never
+        // throttled.
+        Room room = roomManager.room(docId);
+        awarenessService.leave(docId, session);
+        roomManager.leave(docId, session);
+        if (room != null) {
+            try {
+                room.broadcast(awarenessMessage(docId), session);
+            } catch (JsonProcessingException e) {
+                log.warn("Could not encode awareness update for document {}: {}",
+                        docId, e.getMessage());
+            }
         }
     }
 
@@ -346,6 +395,75 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
         }
         URI uri = session.getUri();
         return (uri == null) ? null : DocIdHandshakeInterceptor.extractDocId(uri.getPath());
+    }
+
+    /**
+     * Applies one {@code AWARENESS_UPDATE} frame.
+     *
+     * <p>Parsing completes before any state is written, so a malformed frame
+     * results in an {@code ERROR} response while the connection and the stored
+     * presence stay intact.  The service decides whether the update should be
+     * broadcast (per-document throttle); heartbeats never broadcast.</p>
+     */
+    private void handleAwarenessUpdate(WebSocketSession session, Room room,
+                                       String docId, JsonNode root) {
+        Cursor cursor;
+        Cursor selectionEnd;
+        try {
+            cursor = parseCursor(root.get("cursor"), "cursor");
+            selectionEnd = parseCursor(root.get("selectionEnd"), "selectionEnd");
+        } catch (IllegalArgumentException e) {
+            sendError(session, "Malformed AWARENESS_UPDATE: " + e.getMessage());
+            return;
+        }
+
+        if (!awarenessService.update(docId, session, cursor, selectionEnd)) {
+            return;
+        }
+        try {
+            room.broadcast(awarenessMessage(docId), session);
+        } catch (JsonProcessingException e) {
+            log.warn("Could not encode awareness update for document {}: {}",
+                    docId, e.getMessage());
+        }
+    }
+
+    /**
+     * Parses a cursor-shaped node ({@code {"lamport":N,"siteId":"S"}}).
+     * An absent or explicitly null field is allowed (heartbeat / no cursor).
+     *
+     * @throws IllegalArgumentException for any other shape or type
+     */
+    private Cursor parseCursor(JsonNode node, String field) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (!node.isObject()) {
+            throw new IllegalArgumentException(field + " must be an object");
+        }
+        JsonNode lamport = node.get("lamport");
+        JsonNode siteId = node.get("siteId");
+        if (lamport == null || !lamport.isIntegralNumber()) {
+            throw new IllegalArgumentException(field + ".lamport must be an integer");
+        }
+        if (siteId == null || !siteId.isTextual() || siteId.asText().isBlank()) {
+            throw new IllegalArgumentException(field + ".siteId must be a non-blank string");
+        }
+        return new Cursor(lamport.asLong(), siteId.asText());
+    }
+
+    private String awarenessSnapshotMessage(String docId) throws JsonProcessingException {
+        Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("type", "AWARENESS_SNAPSHOT");
+        frame.put("users", awarenessService.snapshot(docId));
+        return objectMapper.writeValueAsString(frame);
+    }
+
+    private String awarenessMessage(String docId) throws JsonProcessingException {
+        Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("type", "AWARENESS");
+        frame.put("users", awarenessService.snapshot(docId));
+        return objectMapper.writeValueAsString(frame);
     }
 
     private String welcomeMessage(String docId) throws JsonProcessingException {

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -55,9 +56,13 @@ class DocWebSocketHandlerTest {
         handler.afterConnectionEstablished(alice);
 
         ArgumentCaptor<TextMessage> captor = ArgumentCaptor.forClass(TextMessage.class);
-        verify(alice).sendMessage(captor.capture());
-        String welcome = captor.getValue().getPayload();
-        assertTrue(welcome.contains("\"type\":\"WELCOME\""), welcome);
+        verify(alice, atLeastOnce()).sendMessage(captor.capture());
+        // WELCOME is followed by the awareness snapshot; pick the WELCOME frame.
+        String welcome = captor.getAllValues().stream()
+                .map(TextMessage::getPayload)
+                .filter(payload -> payload.contains("\"type\":\"WELCOME\""))
+                .findFirst()
+                .orElseThrow();
         assertTrue(welcome.contains("\"docId\":\"doc-1\""), welcome);
 
         Room room = roomManager.room("doc-1");

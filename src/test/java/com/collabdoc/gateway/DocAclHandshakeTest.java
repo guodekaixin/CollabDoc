@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -121,9 +122,14 @@ class DocAclHandshakeTest {
         handler.afterConnectionEstablished(viewer);
 
         ArgumentCaptor<TextMessage> welcome = ArgumentCaptor.forClass(TextMessage.class);
-        verify(viewer).sendMessage(welcome.capture());
-        assertTrue(welcome.getValue().getPayload().contains("\"type\":\"WELCOME\""),
-                welcome.getValue().getPayload());
+        verify(viewer, atLeastOnce()).sendMessage(welcome.capture());
+        // WELCOME is immediately followed by the awareness snapshot.
+        String welcomePayload = welcome.getAllValues().stream()
+                .map(TextMessage::getPayload)
+                .filter(payload -> payload.contains("\"type\":\"WELCOME\""))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(welcomePayload.contains("\"type\":\"WELCOME\""), welcomePayload);
         assertNotNull(roomManager.room("acl-viewer-doc"));
         clearInvocations(viewer);
 
