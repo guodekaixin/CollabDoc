@@ -175,9 +175,28 @@ src/test/java/com/.../
 ## 已知限制
 
 - 房间状态在单进程内，未做多实例房间路由；多实例部署需要共享广播（如 Redis Pub/Sub）并把房间归属做一致性路由。
-- 没有鉴权、限流和操作级权限；`setAllowedOrigins("*")` 仅适合本地演示。
 - 墓碑只增不减，未实现物理 GC；长时间高频删除的文档需要配合完整状态快照或稳定前缀清理。
 - 压测覆盖算法层合并，不覆盖真实网络、数据库和前端渲染的端到端吞吐。
+
+## 凭证配置（重要）
+
+仓库中**不含任何真实凭证**。启动前自行设置环境变量（参见 `.env.example`）：
+
+- `COLLABDOC_DB_PASSWORD` — 本机/容器 MySQL 密码
+- `COLLABDOC_JWT_SECRET` — JWT 签名密钥，至少 32 字节
+- `COLLABDOC_DB_USERNAME` / `COLLABDOC_JWT_TTL_SECONDS` — 可选
+
+生产配置 `application.yml` 只保留明显占位默认值（`change-me`）；生产部署必须显式提供上述变量。测试配置 `application-test.yml` 使用固定的非敏感测试密钥，仅配合 H2 内存库。
+
+## Git 协作约定
+
+本项目**每次修改后都要提交并推送**到 origin（https://github.com/guodekaixin/CollabDoc.git）。一键完成：
+
+```bash
+bash scripts/git-sync.sh "feat: 你的改动说明"
+```
+
+脚本会自动 `git add -A`、commit、并通过本机 HTTP 代理推送（GitHub 直连不稳定）。`.gitignore` 已排除 `target/`、`.env`、IDE 文件等，不会误提交凭证或构建产物。
 
 ## 简历素材
 
