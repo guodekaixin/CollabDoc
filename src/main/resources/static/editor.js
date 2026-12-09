@@ -1133,6 +1133,14 @@
         setConnectionState('error', '服务端错误');
         showError('服务端错误：' + (message.message || '服务端返回错误。'));
         break;
+      case 'AWARENESS':
+      case 'AWARENESS_SNAPSHOT':
+        // Presence is ephemeral UI state: hand it to presence.js, never apply
+        // it to the CRDT.
+        window.dispatchEvent(new CustomEvent('collabdoc:awareness', {
+          detail: message
+        }));
+        break;
       default:
         break;
     }
@@ -1442,6 +1450,33 @@
         role: currentRole
       };
     },
-    getAnchor: anchorAtCaret
+    getAnchor: anchorAtCaret,
+
+    /**
+     * Sends one ephemeral AWARENESS_UPDATE frame.  Awareness is never queued:
+     * when the socket is not OPEN the update is simply dropped, because a
+     * stale caret position would be worse than none.
+     */
+    sendAwareness: function (cursor, selectionEnd) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      try {
+        socket.send(JSON.stringify({
+          type: 'AWARENESS_UPDATE',
+          cursor: cursor || null,
+          selectionEnd: selectionEnd === undefined ? null : selectionEnd
+        }));
+      } catch (error) {
+        // Ephemeral: a failed presence send must never disturb editing.
+      }
+    },
+
+    /** Plain copy of the visible CharIds, index i = i-th DOM character. */
+    getVisibleIds: function () {
+      return visibleIds.map(function (id) {
+        return { lamport: id.lamport, siteId: id.siteId };
+      });
+    }
   };
 })();

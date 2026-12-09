@@ -54,6 +54,16 @@
 
   <div class="app-shell">
     <aside class="sidebar" aria-label="文档与成员">
+      <section id="presence-panel" class="presence-panel panel" aria-label="在线成员">
+        <div class="panel-head">
+          <h2>在线</h2>
+          <span class="presence-count panel-sub">0</span>
+        </div>
+        <ul id="presence-list" class="presence-list">
+          <li class="presence-empty">暂无其他人在线</li>
+        </ul>
+      </section>
+
       <section class="panel doc-panel" aria-label="文档选择">
         <div class="panel-head">
           <h2>文档</h2>
@@ -140,6 +150,7 @@
 
     <main class="editor-area">
       <div id="editor" class="editor" contenteditable="false" role="textbox" aria-multiline="true" aria-label="协同编辑区" spellcheck="false"></div>
+      <div id="remote-cursors" class="remote-cursors" aria-hidden="true"></div>
     </main>
   </div>
 
@@ -159,5 +170,6 @@
   <script src="crdt.js"></script>
   <script src="editor.js"></script>
   <script src="comments.js"></script>
+  <script src="presence.js"></script>
 </body>
 </html>
