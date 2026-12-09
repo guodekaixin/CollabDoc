@@ -69,3 +69,25 @@ CREATE TABLE IF NOT EXISTS `comment` (
 -- Supports listing a document's comments newest-first.
 -- H2 accepts IF NOT EXISTS; MySQL 8 does not, so production applies this once.
 CREATE INDEX IF NOT EXISTS idx_comment_doc_id ON `comment` (doc_id);
+
+-- Saved document versions.  A version stores the *replayed visible text* at
+-- the moment it was created, plus how many operations the log held then.
+-- Restoring a version never rewrites history: it appends new CRDT operations
+-- to op_log, so the restore is itself undoable.
+CREATE TABLE IF NOT EXISTS doc_version (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    doc_id VARCHAR(255) NOT NULL,
+    version_no INT NOT NULL,
+    content TEXT NOT NULL,
+    op_count INT NOT NULL,
+    created_by VARCHAR(64) NOT NULL,
+    label VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (doc_id, version_no)
+);
+
+-- Supports listing a document's versions newest-first and looking one up by
+-- (doc_id, version_no).  H2 accepts IF NOT EXISTS; MySQL 8 does not, so a
+-- production deployment applies this statement once via its migration tool.
+CREATE INDEX IF NOT EXISTS idx_doc_version_doc_version
+    ON doc_version (doc_id, version_no);

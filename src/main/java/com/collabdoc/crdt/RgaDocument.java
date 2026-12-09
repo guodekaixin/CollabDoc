@@ -105,6 +105,32 @@ public final class RgaDocument {
     }
 
     /**
+     * Returns the non-tombstoned characters in document order as
+     * {@code (CharId, char)} pairs.
+     *
+     * <p>This is a read-only view: it never inserts, deletes, tombstones or
+     * buffers anything.  Version restore uses it to align the current visible
+     * text with a stored version's text without disturbing the replica.</p>
+     *
+     * @return an immutable list of the visible characters, in document order
+     */
+    public List<VisibleChar> visibleSequence() {
+        List<VisibleChar> visible = new ArrayList<>();
+        for (CharNode node : sequence) {
+            if (!node.tombstone) {
+                visible.add(new VisibleChar(node.id, node.value));
+            }
+        }
+        return List.copyOf(visible);
+    }
+
+    /**
+     * One visible character: its stable RGA identifier and its value.
+     */
+    public record VisibleChar(CharId id, char value) {
+    }
+
+    /**
      * Returns the number of characters that are currently visible.
      */
     public int visibleChars() {

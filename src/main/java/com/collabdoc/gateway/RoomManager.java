@@ -1,11 +1,14 @@
 package com.collabdoc.gateway;
 
+import com.collabdoc.crdt.Operation;
 import com.collabdoc.crdt.RgaDocument;
 import com.collabdoc.metrics.CollabMetrics;
 import com.collabdoc.persistence.DocumentStore;
+import com.collabdoc.persistence.OpLogRepository;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -160,6 +163,38 @@ public class RoomManager {
             total += room.sessionCount();
         }
         return total;
+    }
+
+    /**
+     * Applies a batch of already-persisted operations to the live replica of
+     * {@code docId} and broadcasts each one to every session in the room.
+     *
+     * <p>A REST restore appends operations directly to durable storage; without
+     * this hook the in-memory room would keep serving the pre-restore text to
+     * everybody who is already connected.  When no room is live the call is a
+     * no-op, because the next joiner rebuilds its replica from {@code op_log}
+     * via {@link DocumentStore#restore(String)}.</p>
+     *
+     * <p>The broadcast payload is the same JSON encoding the WebSocket handler
+     * uses for client operations, so live editors merge the restore exactly
+     * like any other remote operation.</p>
+     *
+     * @return the number of operations applied (0 when the room is not live)
+     */
+    public int applyOperations(String docId, List<Operation> operations) {
+        Objects.requireNonNull(docId, "docId");
+        Objects.requireNonNull(operations, "operations");
+        Room room = rooms.get(docId);
+        if (room == null) {
+            return 0;
+        }
+        int applied = 0;
+        for (Operation operation : operations) {
+            room.apply(operation);
+            room.broadcast(OpLogRepository.serialize(operation), null);
+            applied++;
+        }
+        return applied;
     }
 
     private void scheduleExpiry(String docId, Room room) {

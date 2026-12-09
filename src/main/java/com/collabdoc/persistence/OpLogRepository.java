@@ -132,7 +132,15 @@ public class OpLogRepository {
         return (count == null) ? 0L : count;
     }
 
-    static String serialize(Operation operation) {
+    /**
+     * Encodes an operation as the JSON wire format used by {@code op_json} and
+     * by the WebSocket protocol.
+     *
+     * <p>Public so that the room manager can broadcast restore operations in
+     * exactly the same shape that live client operations use.  The SQL and
+     * storage behaviour are unchanged.</p>
+     */
+    public static String serialize(Operation operation) {
         try {
             return OBJECT_MAPPER.writeValueAsString(operation);
         } catch (JsonProcessingException e) {
