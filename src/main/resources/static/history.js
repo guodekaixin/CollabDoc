@@ -1,0 +1,738 @@
+/**
+ * Version history panel for CollabDoc (WO-18).
+ *
+ * Talks to the existing version backend:
+ *   GET    /api/docs/{docId}/versions
+ *   POST   /api/docs/{docId}/versions                  {"label":"..."}
+ *   GET    /api/docs/{docId}/versions/diff?from=N&to=current|M
+ *   POST   /api/docs/{docId}/versions/{N}/restore
+ *
+ * The current session comes from window.CollabDocBridge.getSession(), which
+ * editor.js exposes.  State changes arrive as a `<app>:state` CustomEvent
+ * dispatched at the end of editor.js updateDocUi().  Restoring appends
+ * operations to the live room, so the editor updates through the existing
+ * WebSocket path; this file never touches #editor or the CRDT.
+ */
+(function () {
+  'use strict';
+
+  var TOKEN_KEY = 'collabdoc.token';
+  var STATE_EVENT = 'collabdoc:state';
+
+  var panel = document.getElementById('history-panel');
+  var countEl = document.getElementById('history-count');
+  var form = document.getElementById('version-form');
+  var labelInput = document.getElementById('version-label');
+  var createButton = document.getElementById('version-create');
+  var listEl = document.getElementById('version-list');
+  var messageEl = document.getElementById('version-message');
+  var diffPanel = document.getElementById('history-diff');
+  var diffTitle = document.getElementById('history-diff-title');
+  var toSelect = document.getElementById('history-to');
+  var diffClose = document.getElementById('history-diff-close');
+  var diffBody = document.getElementById('history-diff-body');
+  var restoreButton = document.getElementById('version-restore');
+
+  // A missing element must not break the rest of the page.
+  if (!panel || !countEl || !form || !labelInput || !createButton ||
+      !listEl || !messageEl || !diffPanel || !diffTitle || !toSelect ||
+      !diffClose || !diffBody || !restoreButton) {
+    return;
+  }
+
+  // ---- Session state ------------------------------------------------------
+
+  var loggedIn = false;
+  var currentDocId = '';
+  var currentRole = null;
+  var currentUsername = '';
+
+  var versions = [];          // newest first
+  var loadedDocId = null;     // document the cached `versions` belong to
+  var listError = '';         // last list failure, rendered as the empty state
+  var loadSeq = 0;            // guards against out-of-order list responses
+  var diffSeq = 0;            // guards against out-of-order diff responses
+  var lastSignature = '';     // debounces duplicate state events
+  var selectedVersionNo = null;
+  var diffOpen = false;
+  var creating = false;
+  var restoring = false;
+
+  function readToken() {
+    try {
+      return window.localStorage.getItem(TOKEN_KEY) || '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function readSession() {
+    try {
+      if (window.CollabDocBridge &&
+          typeof window.CollabDocBridge.getSession === 'function') {
+        var session = window.CollabDocBridge.getSession();
+        if (session && typeof session === 'object') {
+          return session;
+        }
+      }
+    } catch (error) {
+      // Fall through to the empty session.
+    }
+    return {};
+  }
+
+  function token() {
+    var session = readSession();
+    if (session && typeof session.token === 'string' && session.token) {
+      return session.token;
+    }
+    return readToken();
+  }
+
+  function canWrite() {
+    return currentRole === 'OWNER' || currentRole === 'EDITOR';
+  }
+
+  // ---- HTTP ---------------------------------------------------------------
+
+  function endpoint(path) {
+    return '/api/docs/' + encodeURIComponent(currentDocId) +
+      '/versions' + (path || '');
+  }
+
+  function request(method, path, body) {
+    var headers = {};
+    var bearer = token();
+    if (bearer) {
+      headers['Authorization'] = 'Bearer ' + bearer;
+    }
+    var init = { method: method, headers: headers, cache: 'no-store' };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+
+    return fetch(endpoint(path), init).then(function (response) {
+      var dataPromise = response.status === 204
+        ? Promise.resolve(null)
+        : response.text().then(function (text) {
+            if (!text) {
+              return null;
+            }
+            try {
+              return JSON.parse(text);
+            } catch (error) {
+              return null;
+            }
+          });
+      return dataPromise.then(function (data) {
+        return { ok: response.ok, status: response.status, data: data };
+      });
+    }).catch(function () {
+      return { ok: false, status: 0, data: null, network: true };
+    });
+  }
+
+  function describeFailure(result) {
+    if (result.network || result.status === 0) {
+      return '网络错误，无法连接服务器，请稍后重试。';
+    }
+    if (result.status === 401) {
+      return '登录已失效，请重新登录';
+    }
+    if (result.status === 403) {
+      return '无权进行此操作';
+    }
+    if (result.status === 404) {
+      return '版本不存在';
+    }
+    if (result.data && typeof result.data.error === 'string' && result.data.error) {
+      return result.data.error;
+    }
+    return '操作失败（HTTP ' + result.status + '）。';
+  }
+
+  // ---- Small UI helpers ---------------------------------------------------
+
+  function notify(message, tone) {
+    messageEl.textContent = message || '';
+    if (tone) {
+      messageEl.dataset.tone = tone;
+    } else {
+      delete messageEl.dataset.tone;
+    }
+  }
+
+  function pad2(value) {
+    return value < 10 ? '0' + value : String(value);
+  }
+
+  /** Local-time label for an ISO instant; empty string when unparseable. */
+  function formatTime(iso) {
+    var parsed = Date.parse(iso);
+    if (isNaN(parsed)) {
+      return '';
+    }
+    var date = new Date(parsed);
+    var now = new Date();
+    var hhmm = pad2(date.getHours()) + ':' + pad2(date.getMinutes());
+    if (date.getFullYear() === now.getFullYear() &&
+        date.getMonth() === now.getMonth() &&
+        date.getDate() === now.getDate()) {
+      return hhmm;
+    }
+    return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' +
+      pad2(date.getDate()) + ' ' + hhmm;
+  }
+
+  function emptyList(message) {
+    listEl.textContent = '';
+    var item = document.createElement('li');
+    item.className = 'version-empty';
+    item.textContent = message;
+    listEl.appendChild(item);
+  }
+
+  function isVersion(value) {
+    return value && typeof value === 'object' &&
+      typeof value.versionNo === 'number';
+  }
+
+  function findVersion(versionNo) {
+    for (var i = 0; i < versions.length; i += 1) {
+      if (versions[i].versionNo === versionNo) {
+        return versions[i];
+      }
+    }
+    return null;
+  }
+
+  // ---- Permission UI ------------------------------------------------------
+
+  function updatePermissions() {
+    var ready = loggedIn && !!currentDocId;
+
+    labelInput.disabled = !ready || creating;
+    createButton.disabled = !ready || creating;
+
+    restoreButton.disabled = !ready || restoring || !canWrite();
+
+    if (!loggedIn) {
+      restoreButton.title = '请先登录后再恢复版本';
+    } else if (!currentDocId) {
+      restoreButton.title = '请先打开文档后再恢复版本';
+    } else if (currentRole === 'VIEWER') {
+      restoreButton.title = '只读权限（VIEWER）无法恢复版本';
+    } else if (!canWrite()) {
+      restoreButton.title = '当前权限无法恢复版本，只有 OWNER 或 EDITOR 可以操作';
+    } else {
+      restoreButton.title = '恢复到此版本（当前内容会先自动保存为可回退的检查点）';
+    }
+  }
+
+  // ---- Version list -------------------------------------------------------
+
+  function renderList() {
+    listEl.textContent = '';
+    countEl.textContent = String(versions.length);
+
+    if (!loggedIn) {
+      countEl.textContent = '0';
+      return;
+    }
+    if (!currentDocId) {
+      emptyList('请先打开文档后查看版本历史。');
+      return;
+    }
+    if (loadedDocId !== currentDocId) {
+      emptyList('正在加载版本…');
+      return;
+    }
+    if (listError) {
+      emptyList(listError);
+      return;
+    }
+    if (!versions.length) {
+      emptyList('暂无版本，点击上方按钮保存当前版本。');
+      return;
+    }
+
+    versions.forEach(function (version) {
+      var item = document.createElement('li');
+
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'version-item';
+      button.dataset.versionNo = String(version.versionNo);
+      if (version.versionNo === selectedVersionNo) {
+        button.setAttribute('aria-current', 'true');
+      }
+      button.addEventListener('click', function () {
+        selectVersion(version.versionNo);
+      });
+
+      var head = document.createElement('span');
+      head.className = 'version-head';
+
+      var no = document.createElement('span');
+      no.className = 'version-no';
+      no.textContent = 'v' + version.versionNo;
+      head.appendChild(no);
+
+      var title = document.createElement('span');
+      title.className = 'version-title';
+      title.textContent = version.label ? String(version.label) : '未命名';
+      head.appendChild(title);
+
+      var time = document.createElement('time');
+      time.className = 'version-time';
+      if (version.createdAt) {
+        time.dateTime = String(version.createdAt);
+      }
+      time.textContent = formatTime(version.createdAt);
+      head.appendChild(time);
+
+      var preview = document.createElement('span');
+      preview.className = 'version-preview';
+      preview.textContent = version.preview ? String(version.preview) : '（空内容）';
+
+      var meta = document.createElement('span');
+      meta.className = 'version-meta';
+
+      var author = document.createElement('span');
+      author.className = 'version-author';
+      author.textContent = version.createdBy
+        ? String(version.createdBy)
+        : '未知用户';
+      meta.appendChild(author);
+
+      var ops = document.createElement('span');
+      ops.className = 'version-ops';
+      ops.textContent = String(
+        typeof version.opCount === 'number' ? version.opCount : 0) + ' 个操作';
+      meta.appendChild(ops);
+
+      button.appendChild(head);
+      button.appendChild(preview);
+      button.appendChild(meta);
+      item.appendChild(button);
+      listEl.appendChild(item);
+    });
+  }
+
+  function loadVersionList() {
+    if (!loggedIn || !currentDocId) {
+      return Promise.resolve(false);
+    }
+    var doc = currentDocId;
+    var sequence = ++loadSeq;
+
+    if (loadedDocId !== doc) {
+      versions = [];
+      listError = '';
+      renderList();
+    }
+
+    return request('GET', '').then(function (result) {
+      if (sequence !== loadSeq || doc !== currentDocId || !loggedIn) {
+        return false;
+      }
+      if (!result.ok) {
+        versions = [];
+        loadedDocId = doc;
+        listError = describeFailure(result);
+        renderList();
+        notify(listError, 'error');
+        lastSignature = '';
+        return false;
+      }
+
+      var data = Array.isArray(result.data) ? result.data : [];
+      versions = data.filter(isVersion);
+      // The server already sorts newest-first; keep that guarantee locally too.
+      versions.sort(function (a, b) {
+        return b.versionNo - a.versionNo;
+      });
+      loadedDocId = doc;
+      listError = '';
+      renderList();
+      notify('', '');
+      updateDropdown();
+
+      // A refresh (create/restore) must keep an open diff open.
+      if (selectedVersionNo !== null && !findVersion(selectedVersionNo)) {
+        selectedVersionNo = null;
+        closeDiff();
+      } else if (diffOpen && selectedVersionNo !== null) {
+        loadDiff();
+      }
+      return true;
+    });
+  }
+
+  // ---- Diff ---------------------------------------------------------------
+
+  function updateDropdown() {
+    var previous = toSelect.value;
+    toSelect.textContent = '';
+
+    var current = document.createElement('option');
+    current.value = 'current';
+    current.textContent = '当前';
+    toSelect.appendChild(current);
+
+    versions.forEach(function (version) {
+      // Comparing a version with itself is not useful, so omit the selection.
+      if (version.versionNo === selectedVersionNo) {
+        return;
+      }
+      var option = document.createElement('option');
+      option.value = String(version.versionNo);
+      option.textContent = 'v' + version.versionNo +
+        (version.label ? ' · ' + version.label : '');
+      toSelect.appendChild(option);
+    });
+
+    var keep = previous && previous !== String(selectedVersionNo) &&
+      Array.prototype.some.call(toSelect.options, function (option) {
+        return option.value === previous;
+      });
+    toSelect.value = keep ? previous : 'current';
+  }
+
+  function selectVersion(versionNo) {
+    var same = selectedVersionNo === versionNo;
+    selectedVersionNo = versionNo;
+    diffOpen = true;
+
+    renderList();
+    updateDropdown();
+    if (!same) {
+      toSelect.value = 'current';
+    }
+
+    diffPanel.hidden = false;
+    loadDiff();
+  }
+
+  function closeDiff() {
+    diffOpen = false;
+    diffPanel.hidden = true;
+    diffBody.textContent = '';
+    diffTitle.textContent = '版本对比';
+  }
+
+  function diffMarker(type) {
+    if (type === 'add') {
+      return '+';
+    }
+    if (type === 'remove') {
+      return '-';
+    }
+    return ' ';
+  }
+
+  function renderDiff(data) {
+    var lines = data && Array.isArray(data.lines) ? data.lines : [];
+    var additions = data && typeof data.additions === 'number'
+      ? data.additions
+      : 0;
+    var deletions = data && typeof data.deletions === 'number'
+      ? data.deletions
+      : 0;
+
+    var from = data && typeof data.from === 'number'
+      ? data.from
+      : selectedVersionNo;
+    var toValue = toSelect.value || 'current';
+    var toLabel = toValue === 'current' ? '当前' : 'v' + toValue;
+    diffTitle.textContent = 'v' + from + ' → ' + toLabel +
+      ' · +' + additions + ' / -' + deletions + ' 行';
+
+    diffBody.textContent = '';
+    if (!lines.length) {
+      var empty = document.createElement('p');
+      empty.className = 'diff-empty';
+      empty.textContent = '两个版本内容相同。';
+      diffBody.appendChild(empty);
+      return;
+    }
+
+    var fragment = document.createDocumentFragment();
+    lines.forEach(function (line) {
+      if (!line || typeof line !== 'object') {
+        return;
+      }
+      var type = line.type === 'add' || line.type === 'remove'
+        ? line.type
+        : 'equal';
+
+      var row = document.createElement('div');
+      row.className = 'diff-row diff-' + type;
+
+      var marker = document.createElement('span');
+      marker.className = 'diff-marker';
+      marker.textContent = diffMarker(type);
+      marker.setAttribute('aria-hidden', 'true');
+
+      var text = document.createElement('span');
+      text.className = 'diff-text';
+      text.textContent = typeof line.text === 'string' ? line.text : '';
+
+      row.appendChild(marker);
+      row.appendChild(text);
+      fragment.appendChild(row);
+    });
+    diffBody.appendChild(fragment);
+  }
+
+  function loadDiff() {
+    if (!diffOpen || selectedVersionNo === null ||
+        !loggedIn || !currentDocId) {
+      return;
+    }
+    var from = selectedVersionNo;
+    var to = toSelect.value || 'current';
+    var doc = currentDocId;
+    var sequence = ++diffSeq;
+
+    diffTitle.textContent = '版本对比 v' + from;
+    diffBody.textContent = '';
+    var loading = document.createElement('p');
+    loading.className = 'diff-empty';
+    loading.textContent = '正在加载对比…';
+    diffBody.appendChild(loading);
+
+    request('GET', '/diff?from=' + encodeURIComponent(from) +
+      '&to=' + encodeURIComponent(to)).then(function (result) {
+      if (sequence !== diffSeq || doc !== currentDocId || !diffOpen ||
+          selectedVersionNo !== from) {
+        return;
+      }
+      if (!result.ok) {
+        var message = describeFailure(result);
+        diffBody.textContent = '';
+        var error = document.createElement('p');
+        error.className = 'diff-empty';
+        error.textContent = message;
+        diffBody.appendChild(error);
+        diffTitle.textContent = '版本对比 v' + from;
+        notify(message, 'error');
+        return;
+      }
+      renderDiff(result.data);
+      updatePermissions();
+    });
+  }
+
+  // ---- Create -------------------------------------------------------------
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+
+    if (!loggedIn || !currentDocId) {
+      notify('请先登录并打开文档。', 'error');
+      return;
+    }
+    if (currentRole === 'VIEWER') {
+      notify('无权进行此操作', 'error');
+      return;
+    }
+    if (creating) {
+      return;
+    }
+
+    creating = true;
+    updatePermissions();
+    notify('', '');
+
+    var label = labelInput.value.trim();
+    request('POST', '', { label: label || null }).then(function (result) {
+      creating = false;
+      updatePermissions();
+      if (!result.ok) {
+        notify(describeFailure(result), 'error');
+        return;
+      }
+
+      labelInput.value = '';
+      var versionNo = result.data && typeof result.data.versionNo === 'number'
+        ? result.data.versionNo
+        : null;
+      notify(versionNo !== null ? '已保存 v' + versionNo : '已保存版本', 'ok');
+
+      // The list refresh re-opens the current diff itself when one is open.
+      loadVersionList();
+    });
+  });
+
+  // ---- Restore ------------------------------------------------------------
+
+  restoreButton.addEventListener('click', function () {
+    if (selectedVersionNo === null) {
+      return;
+    }
+    if (!loggedIn || !currentDocId) {
+      notify('请先登录并打开文档。', 'error');
+      return;
+    }
+    if (!canWrite()) {
+      notify('无权进行此操作', 'error');
+      return;
+    }
+
+    var versionNo = selectedVersionNo;
+    var confirmed = window.confirm(
+      '恢复到此版本?\n当前内容会自动保存为一个可回退的版本。');
+    if (!confirmed) {
+      return;
+    }
+
+    restoring = true;
+    updatePermissions();
+    notify('', '');
+
+    request('POST', '/' + encodeURIComponent(versionNo) + '/restore')
+      .then(function (result) {
+        restoring = false;
+        updatePermissions();
+        if (!result.ok) {
+          notify(describeFailure(result), 'error');
+          return;
+        }
+
+        var data = result.data || {};
+        var restored = typeof data.restoredVersionNo === 'number'
+          ? data.restoredVersionNo
+          : versionNo;
+        var appended = typeof data.appendedOperations === 'number'
+          ? data.appendedOperations
+          : 0;
+        var checkpoint = typeof data.newVersionNo === 'number'
+          ? data.newVersionNo
+          : null;
+
+        var message = '已恢复 v' + restored + '，追加 ' + appended + ' 个操作';
+        if (checkpoint !== null) {
+          message += '，检查点 v' + checkpoint + '（可再次恢复以撤销）';
+        } else {
+          message += '（可再次恢复以撤销）';
+        }
+        notify(message, 'ok');
+
+        // The editor updates itself through the room broadcast; only refresh
+        // our list.  An open diff is re-loaded by loadVersionList().
+        loadVersionList();
+      });
+  });
+
+  // ---- Wiring -------------------------------------------------------------
+
+  toSelect.addEventListener('change', function () {
+    if (diffOpen) {
+      loadDiff();
+    }
+  });
+
+  diffClose.addEventListener('click', function () {
+    // Keep the selected row highlighted so clicking it again reopens the diff.
+    closeDiff();
+  });
+
+  function clearAll() {
+    versions = [];
+    loadedDocId = null;
+    listError = '';
+    selectedVersionNo = null;
+    diffOpen = false;
+    creating = false;
+    restoring = false;
+    loadSeq += 1;
+    diffSeq += 1;
+
+    countEl.textContent = '0';
+    listEl.textContent = '';
+    notify('', '');
+    diffPanel.hidden = true;
+    diffBody.textContent = '';
+    diffTitle.textContent = '版本对比';
+    toSelect.textContent = '';
+    labelInput.value = '';
+    updatePermissions();
+  }
+
+  function applySession(detail) {
+    var session = (detail && typeof detail === 'object')
+      ? detail
+      : readSession();
+
+    var docId = typeof session.docId === 'string' ? session.docId : '';
+    var role = typeof session.role === 'string' && session.role
+      ? session.role
+      : null;
+    var username = typeof session.username === 'string'
+      ? session.username
+      : '';
+    var isLoggedIn = typeof session.loggedIn === 'boolean'
+      ? session.loggedIn
+      : Boolean(token());
+
+    var docChanged = docId !== currentDocId;
+
+    currentDocId = docId;
+    currentRole = role;
+    currentUsername = username;
+    loggedIn = isLoggedIn;
+
+    if (!loggedIn) {
+      panel.hidden = true;
+      lastSignature = '';
+      clearAll();
+      return;
+    }
+
+    panel.hidden = false;
+
+    if (docChanged) {
+      // Nothing cached from the previous document may leak into the new one.
+      versions = [];
+      loadedDocId = null;
+      listError = '';
+      selectedVersionNo = null;
+      diffOpen = false;
+      diffPanel.hidden = true;
+      diffBody.textContent = '';
+      diffTitle.textContent = '版本对比';
+      loadSeq += 1;
+      diffSeq += 1;
+      notify('', '');
+    }
+
+    updatePermissions();
+
+    if (!currentDocId) {
+      versions = [];
+      loadedDocId = null;
+      renderList();
+      notify('请先打开文档后查看版本历史。', 'info');
+      lastSignature = '';
+      return;
+    }
+
+    var signature = currentDocId + '|' + (loggedIn ? '1' : '0') + '|' +
+      (currentRole || '') + '|' + (token() ? '1' : '0');
+    if (signature === lastSignature && !docChanged) {
+      return;
+    }
+    lastSignature = signature;
+    loadVersionList();
+  }
+
+  window.addEventListener(STATE_EVENT, function (event) {
+    applySession(event.detail);
+  });
+
+  // editor.js has already booted by the time this script runs, so seed the
+  // panel from the bridge instead of waiting for the next state event.
+  applySession(null);
+})();

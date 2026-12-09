@@ -116,6 +116,36 @@
         <p id="grant-message" class="notice" role="status" aria-live="polite"></p>
       </section>
 
+      <section id="history-panel" class="history-panel panel" aria-label="版本历史" hidden>
+        <div class="panel-head">
+          <h2>版本历史</h2>
+          <span id="history-count" class="panel-sub">0</span>
+        </div>
+
+        <form id="version-form" class="version-form" novalidate>
+          <label class="version-field" for="version-label">
+            <span class="field-label">版本标签（可选）</span>
+            <input id="version-label" name="label" type="text" maxlength="255"
+                   autocomplete="off" spellcheck="false" placeholder="例如 初稿完成">
+          </label>
+          <button id="version-create" class="doc-btn doc-btn-primary" type="submit">保存当前版本</button>
+        </form>
+
+        <ul id="version-list" class="version-list"></ul>
+
+        <p id="version-message" class="notice" role="status" aria-live="polite"></p>
+
+        <div id="history-diff" class="history-diff" hidden>
+          <div class="history-diff-head">
+            <strong id="history-diff-title">版本对比</strong>
+            <select id="history-to" class="history-diff-select" aria-label="对比目标版本"></select>
+            <button id="history-diff-close" class="comment-action" type="button">关闭</button>
+          </div>
+          <div id="history-diff-body" class="history-diff-body"></div>
+          <button id="version-restore" class="doc-btn" type="button">恢复到此版本</button>
+        </div>
+      </section>
+
       <section id="comments-panel" class="comments-panel panel" aria-label="评论">
         <div class="panel-head">
           <h2>评论</h2>
@@ -171,5 +201,6 @@
   <script src="editor.js"></script>
   <script src="comments.js"></script>
   <script src="presence.js"></script>
+  <script src="history.js"></script>
 </body>
 </html>
