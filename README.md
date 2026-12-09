@@ -68,10 +68,10 @@ flowchart LR
 - **断线补发**：版本向量握手 + `findAfterVector`，补齐分区期间产生的缺失操作。
 - **评论/回复/解决/孤儿检测**：评论锚定 `(lamport, siteId)` CharId，被锚定字符删除后标记 `orphaned`。
 - **在线成员与光标感知**：`AWARENESS_UPDATE` / `AWARENESS` / `AWARENESS_SNAPSHOT`，内存态、不落库。
-- **版本历史/diff/恢复**：保存版本、行级 diff、append-only 恢复；恢复时可选择是否生成 pre-restore checkpoint（默认不生成），OWNER 可删除版本。
-- **评论锚点定位高亮**：点击评论在编辑器对应 CharId 位置显示醒目竖线。
+- **版本历史/diff/恢复**：保存版本、行级 diff、append-only 恢复；恢复时可选择是否生成 pre-restore checkpoint（默认不生成），OWNER 可删除版本；恢复确认改为顶部居中弹窗（含遮罩、Esc 关闭）。
+- **评论锚点定位高亮**：点击评论在编辑器对应 CharId 位置显示醒目竖线；评论标题显示序号与锚点前文本片段，方便定位上下文。
 - **纯文本粘贴防御**：只取 `text/plain`，富文本/图片粘贴不会污染编辑器 DOM，避免光标寻址错位导致整段误删。
-- **侧栏折叠与宽度拖拽**：五个面板可独立收起/展开（状态持久化），拖拽分隔条调整宽度，双击复位。
+- **侧栏折叠与宽度拖拽**：五个面板可独立收起/展开（状态持久化），拖拽分隔条调整宽度，双击复位；面板顶部单色渐变条增强模块区分度。
 - **actuator health + Prometheus 指标**：`/actuator/health` 与 `/actuator/prometheus` 暴露自定义协作指标。
 - **Docker Compose 部署**：`docker compose up -d` 启动应用与 MySQL。
 

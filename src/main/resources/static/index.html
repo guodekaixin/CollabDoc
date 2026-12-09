@@ -147,13 +147,6 @@
           </div>
           <div id="history-diff-body" class="history-diff-body"></div>
           <button id="version-restore" class="doc-btn" type="button">恢复到此版本</button>
-          <div id="restore-confirm-area" class="restore-confirm" hidden>
-            <label><input type="checkbox" id="restore-checkpoint"> 同时保存当前内容为可回退版本</label>
-            <div class="restore-confirm-actions">
-              <button id="restore-confirm" class="doc-btn doc-btn-primary" type="button">恢复</button>
-              <button id="restore-cancel" class="comment-action" type="button">取消</button>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -211,6 +204,16 @@
     <span class="status-item">站点 <code id="status-site">c-…</code></span>
     <span class="status-item">可见字符 <strong id="status-chars">0</strong></span>
   </footer>
+
+  <div id="restore-modal-backdrop" class="restore-modal-backdrop" hidden></div>
+  <div id="restore-confirm-area" class="restore-confirm" hidden
+       role="dialog" aria-modal="true" aria-label="确认恢复版本">
+    <label><input type="checkbox" id="restore-checkpoint"> 同时保存当前内容为可回退版本</label>
+    <div class="restore-confirm-actions">
+      <button id="restore-confirm" class="doc-btn doc-btn-primary" type="button">恢复</button>
+      <button id="restore-cancel" class="comment-action" type="button">取消</button>
+    </div>
+  </div>
 
   <script src="crdt.js"></script>
   <script src="editor.js"></script>

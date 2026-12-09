@@ -49,6 +49,8 @@
   var lastAnchor = null;     // last valid caret anchor, survives focus loss
   var refreshTimer = 0;      // debounces comment refreshes after editor input
   var noticeTimer = 0;       // clears the transient "已添加评论" notice
+  var lastPreviewSignature = ''; // WO-24: re-render titles when replica becomes ready
+  var previewRetryTimer = 0;      // WO-24: retry rendering while replica is still empty
 
   function readToken() {
     try {
@@ -424,7 +426,71 @@
       : '该位置不在当前文档中', 'error');
   }
 
-  function renderComment(comment, context, depth) {
+  var PREVIEW_CHARS = 24;
+  var PREVIEW_ORPHANED = '（原文已删除）';
+
+  /**
+   * WO-24: one snapshot of the editor text + visible CharId list per render
+   * pass.  A missing bridge (or any bridge failure) just yields no ids.
+   */
+  function anchorSnapshot() {
+    var snapshot = { ids: null, text: '' };
+    try {
+      snapshot.text = editorEl ? String(editorEl.textContent || '') : '';
+      var bridge = window.CollabDocBridge;
+      if (bridge && typeof bridge.getVisibleIds === 'function') {
+        var ids = bridge.getVisibleIds();
+        if (Array.isArray(ids)) {
+          snapshot.ids = ids;
+        }
+      }
+    } catch (error) {
+      snapshot.ids = null;
+    }
+    return snapshot;
+  }
+
+  /**
+   * WO-24: the last 24 characters of document text before the comment anchor,
+   * whitespace collapsed, with an ellipsis when shortened or when more text
+   * follows the anchor.  Orphaned / unresolvable anchors fall back to a label.
+   */
+  function previewBeforeAnchor(comment, snapshot) {
+    if (!comment || comment.orphaned === true) {
+      return PREVIEW_ORPHANED;
+    }
+    var lamport = comment.anchorLamport;
+    var siteId = comment.anchorSiteId;
+    var ids = snapshot && snapshot.ids;
+    if (typeof lamport !== 'number' || typeof siteId !== 'string' || !ids) {
+      return PREVIEW_ORPHANED;
+    }
+
+    var anchorIndex = -1;
+    for (var i = 0; i < ids.length; i += 1) {
+      var id = ids[i];
+      if (id && id.lamport === lamport && id.siteId === siteId) {
+        anchorIndex = i;
+        break;
+      }
+    }
+    if (anchorIndex < 0) {
+      return PREVIEW_ORPHANED;
+    }
+
+    var text = typeof snapshot.text === 'string' ? snapshot.text : '';
+    var before = text.slice(0, anchorIndex);
+    var truncated = before.length > PREVIEW_CHARS;
+    var tail = truncated ? before.slice(-PREVIEW_CHARS) : before;
+    var cleaned = tail.replace(/\s+/g, ' ').trim();
+    var hasAfter = anchorIndex < text.length;
+    if (!cleaned) {
+      return (hasAfter || truncated) ? '…' : PREVIEW_ORPHANED;
+    }
+    return (truncated || hasAfter) ? cleaned + '…' : cleaned;
+  }
+
+  function renderComment(comment, context, depth, sequence) {
     var article = document.createElement('article');
     article.className = 'comment';
     article.dataset.commentId = String(comment.id);
@@ -462,6 +528,32 @@
     head.appendChild(time);
 
     article.appendChild(head);
+
+    // WO-24: location title — "#<n>" plus the text just before the anchor.
+    var preview = previewBeforeAnchor(comment, context.snapshot);
+    var title = document.createElement('div');
+    title.className = 'comment-title';
+    title.title = preview;
+
+    var seq = document.createElement('span');
+    seq.className = 'comment-title-seq';
+    seq.textContent = '#' + sequence;
+    title.appendChild(seq);
+
+    title.appendChild(document.createTextNode('  '));
+
+    // WO-24: if the server says the anchor is alive but we could not map it
+    // yet, the replica is still syncing.  Flag it so the caller retries.
+    if (preview === PREVIEW_ORPHANED && comment.orphaned !== true &&
+        context.retryState) {
+      context.retryState.needed = true;
+    }
+    var previewEl = document.createElement('span');
+    previewEl.className = 'comment-title-preview';
+    previewEl.textContent = preview;
+    title.appendChild(previewEl);
+
+    article.appendChild(title);
 
     var body = document.createElement('p');
     body.className = 'comment-body';
@@ -512,7 +604,9 @@
             return;
           }
           context.seen[key] = true;
-          repliesEl.appendChild(renderComment(reply, context, depth + 1));
+          context.counter.value += 1;
+          repliesEl.appendChild(
+            renderComment(reply, context, depth + 1, context.counter.value));
         });
         if (repliesEl.childNodes.length) {
           article.appendChild(repliesEl);
@@ -554,17 +648,58 @@
       return;
     }
 
+    // WO-24: the sequence counter spans every visible root and its replies,
+    // and the anchor snapshot is shared by the whole render pass.
+    var counter = { value: 0 };
+    var snapshot = anchorSnapshot();
+    var retryState = { needed: false };
+
     visibleRoots.forEach(function (root) {
       var thread = document.createElement('div');
       thread.className = 'comment-thread';
       var context = {
         children: index.children,
-        seen: {}
+        seen: {},
+        counter: counter,
+        snapshot: snapshot,
+        retryState: retryState
       };
       context.seen[String(root.id)] = true;
-      thread.appendChild(renderComment(root, context, 0));
+      counter.value += 1;
+      thread.appendChild(renderComment(root, context, 0, counter.value));
       listEl.appendChild(thread);
     });
+
+    // WO-24: on a fresh load the comment HTTP response can arrive before the
+    // CRDT replica syncs, so every preview would wrongly read "original
+    // deleted".  Retry a few times as the replica fills in.
+    schedulePreviewRetry(retryState);
+  }
+
+  /**
+   * WO-24: if any title fell back to "original deleted" while the server says
+   * the anchor is alive, the local replica was still syncing.  Re-render a few
+   * times until it catches up, so the preview is accurate.
+   */
+  function schedulePreviewRetry(retryState) {
+    if (previewRetryTimer) {
+      window.clearTimeout(previewRetryTimer);
+      previewRetryTimer = 0;
+    }
+    if (!retryState || !retryState.needed) {
+      return;
+    }
+    var tries = 0;
+    function retry() {
+      previewRetryTimer = 0;
+      tries += 1;
+      renderComments();
+      // renderComments schedules the next retry only if a mismatch remains.
+      if (tries >= 16) {
+        return;
+      }
+    }
+    previewRetryTimer = window.setTimeout(retry, 300);
   }
 
   // ---- Loading ------------------------------------------------------------
@@ -607,6 +742,7 @@
       clearMessageAfterLoad();
       var scrollTop = listEl.scrollTop;
       renderComments();
+      lastPreviewSignature = previewSignature();
       listEl.scrollTop = scrollTop;
     });
   }
@@ -756,6 +892,19 @@
 
   // ---- Session sync -------------------------------------------------------
 
+  /** WO-24: changes only when the visible text/CharIds actually change. */
+  function previewSignature() {
+    try {
+      var ids = window.CollabDocBridge &&
+        typeof window.CollabDocBridge.getVisibleIds === 'function'
+        ? window.CollabDocBridge.getVisibleIds() : null;
+      var text = editorEl ? String(editorEl.textContent || '') : '';
+      return (ids ? ids.length : 0) + '|' + text.length;
+    } catch (error) {
+      return '0|0';
+    }
+  }
+
   function applySession() {
     var session = readSession();
 
@@ -778,6 +927,7 @@
     // The cached anchor belongs to the previous document (or session).
     if (docChanged || !isLoggedIn) {
       lastAnchor = null;
+      lastPreviewSignature = '';
     }
 
     setFormEnabled(canReply());
@@ -798,6 +948,13 @@
     }
 
     if (!changed) {
+      // WO-24: titles depend on the editor replica, which may still be empty
+      // when comments first load.  Re-render (no HTTP) once it becomes ready.
+      var previewSig = previewSignature();
+      if (loadedDocId === currentDocId && previewSig !== lastPreviewSignature) {
+        lastPreviewSignature = previewSig;
+        renderComments();
+      }
       return;
     }
 

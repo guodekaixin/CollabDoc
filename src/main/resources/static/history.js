@@ -37,6 +37,9 @@
   var restoreCheckpoint = document.getElementById('restore-checkpoint');
   var restoreConfirm = document.getElementById('restore-confirm');
   var restoreCancel = document.getElementById('restore-cancel');
+  // WO-24: translucent full-screen layer behind the restore modal.  It is
+  // optional so an older index.html without the backdrop still works.
+  var restoreBackdrop = document.getElementById('restore-modal-backdrop');
 
   // A missing element must not break the rest of the page.
   if (!panel || !countEl || !form || !labelInput || !createButton ||
@@ -238,8 +241,18 @@
     }
   }
 
+  function showRestoreConfirm() {
+    restoreConfirmArea.hidden = false;
+    if (restoreBackdrop) {
+      restoreBackdrop.hidden = false;
+    }
+  }
+
   function hideRestoreConfirm() {
     restoreConfirmArea.hidden = true;
+    if (restoreBackdrop) {
+      restoreBackdrop.hidden = true;
+    }
   }
 
   // ---- Version list -------------------------------------------------------
@@ -655,15 +668,30 @@
       return;
     }
 
-    // Inline confirm, so the user can decide about the checkpoint.
+    // Modal confirm, so the user can decide about the checkpoint.
     restoreCheckpoint.checked = false;
-    restoreConfirmArea.hidden = false;
+    showRestoreConfirm();
     restoreConfirm.disabled = !canWrite() || restoring;
     restoreConfirm.focus();
   });
 
   restoreCancel.addEventListener('click', function () {
     hideRestoreConfirm();
+  });
+
+  // Clicking the translucent backdrop behaves exactly like Cancel.
+  if (restoreBackdrop) {
+    restoreBackdrop.addEventListener('click', function () {
+      hideRestoreConfirm();
+    });
+  }
+
+  // Escape closes the modal while it is open.
+  document.addEventListener('keydown', function (event) {
+    if ((event.key === 'Escape' || event.key === 'Esc') &&
+        !restoreConfirmArea.hidden) {
+      hideRestoreConfirm();
+    }
   });
 
   restoreConfirm.addEventListener('click', function () {
