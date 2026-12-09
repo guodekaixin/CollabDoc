@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>CollabDoc · 实时协同编辑器</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="page-header">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◆</span>
+      <h1>CollabDoc</h1>
+    </div>
+
+    <section class="authbar" aria-label="账户登录">
+      <form id="auth-form" class="auth-form" novalidate>
+        <div id="auth-fields" class="auth-fields">
+          <label class="auth-field" for="auth-username">
+            <span class="auth-label">用户名</span>
+            <input id="auth-username" name="username" type="text"
+                   autocomplete="username" maxlength="64" required
+                   placeholder="例如 alice">
+          </label>
+          <label class="auth-field" for="auth-password">
+            <span class="auth-label">密码</span>
+            <input id="auth-password" name="password" type="password"
+                   autocomplete="current-password" maxlength="128" required
+                   placeholder="任意非空密码">
+          </label>
+        </div>
+        <div class="auth-actions">
+          <button id="auth-login" class="auth-btn auth-btn-primary" type="submit">登录</button>
+          <button id="auth-register" class="auth-btn" type="button">注册</button>
+          <button id="auth-logout" class="auth-btn auth-btn-ghost" type="button" hidden>退出</button>
+        </div>
+      </form>
+      <p class="auth-state">
+        <span class="auth-state-label">当前用户</span>
+        <strong id="auth-user">未登录</strong>
+        <span id="auth-message" class="auth-message" role="status" aria-live="polite"></span>
+      </p>
+    </section>
+
+    <p class="hint">
+      登录后默认打开与用户名同名的私有文档；也可以输入文档 ID，打开所有者共享给你的文档。
+    </p>
+  </header>
+
+  <section class="docbar" aria-label="文档选择">
+    <div class="doc-summary">
+      <span class="field-label">当前文档</span>
+      <strong id="doc-current" class="doc-current">未打开</strong>
+      <span id="doc-role" class="role-badge" data-role="none">未登录</span>
+    </div>
+
+    <form id="doc-form" class="doc-form" novalidate>
+      <label class="doc-field" for="doc-input">
+        <span class="field-label">文档 ID</span>
+        <input id="doc-input" name="doc" type="text" maxlength="128"
+               autocomplete="off" spellcheck="false"
+               placeholder="输入文档 ID，例如 alice" disabled>
+      </label>
+      <div class="doc-actions">
+        <button id="doc-open" class="doc-btn doc-btn-primary" type="submit" disabled>打开</button>
+        <button id="doc-new" class="doc-btn" type="button" disabled>新建私有文档</button>
+      </div>
+    </form>
+
+    <p id="doc-message" class="notice" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="statusbar" class="statusbar" data-state="connecting" aria-live="polite">
+    <span class="status-item">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="status-connection">连接中…</span>
+    </span>
+    <span class="status-item">文档 <code id="status-doc">—</code></span>
+    <span class="status-item">角色 <code id="status-role">—</code></span>
+    <span class="status-item">站点 <code id="status-site">c-…</code></span>
+    <span class="status-item">可见字符 <strong id="status-chars">0</strong></span>
+  </section>
+
+  <p id="status-error" class="error-banner" role="alert" hidden></p>
+
+  <main class="editor-area">
+    <div id="editor"
+         class="editor"
+         contenteditable="false"
+         role="textbox"
+         aria-multiline="true"
+         aria-label="协同编辑区"
+         spellcheck="false"></div>
+  </main>
+
+  <section id="members-panel" class="members-panel" aria-label="成员与授权" hidden>
+    <div class="panel-head">
+      <h2>成员与授权</h2>
+      <span class="panel-sub">仅 OWNER 可见</span>
+    </div>
+    <ul id="members-list" class="members-list">
+      <li class="members-empty">加载中…</li>
+    </ul>
+    <form id="grant-form" class="grant-form" novalidate>
+      <label class="grant-field" for="grant-username">
+        <span class="field-label">用户名</span>
+        <input id="grant-username" type="text" maxlength="64"
+               autocomplete="off" placeholder="要授权的用户名">
+      </label>
+      <label class="grant-field" for="grant-role">
+        <span class="field-label">角色</span>
+        <select id="grant-role">
+          <option value="EDITOR">EDITOR（可编辑）</option>
+          <option value="VIEWER">VIEWER（只读）</option>
+        </select>
+      </label>
+      <button id="grant-submit" class="doc-btn doc-btn-primary" type="submit">授权</button>
+    </form>
+    <p id="grant-message" class="notice" role="status" aria-live="polite"></p>
+  </section>
+
+  <script src="crdt.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>

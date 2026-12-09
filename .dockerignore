@@ -1,0 +1,9 @@
+target/
+.git/
+.jqwik-database
+docs/
+README.md
+integration-test.js
+smoke-test.js
+.idea/
+*.iml

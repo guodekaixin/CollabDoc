@@ -1,0 +1,45 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: collabdoc
+  datasource:
+    # Production database.  Credentials come ONLY from environment variables;
+    # no real password is stored in this repository.  Set COLLABDOC_DB_PASSWORD
+    # (and optionally COLLABDOC_DB_USERNAME) before starting the app.
+    url: "jdbc:mysql://localhost:3306/collabdoc?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+    username: ${COLLABDOC_DB_USERNAME:collabdoc}
+    password: ${COLLABDOC_DB_PASSWORD:change-me}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      # Never run DDL at startup in production; schema.sql is applied by the
+      # deployment pipeline.  The test profile switches this to "always".
+      mode: never
+
+collabdoc:
+  persistence:
+    # A snapshot is written every N operations.
+    snapshot-interval: 100
+  jwt:
+    # Deployments MUST provide COLLABDOC_JWT_SECRET (>=32 bytes for HS256).
+    # The fallback below is an obvious placeholder, NOT a usable secret.
+    secret: ${COLLABDOC_JWT_SECRET:local-dev-only-change-me-32-byte-minimum}
+    # Token lifetime in seconds (default one hour).
+    ttl-seconds: ${COLLABDOC_JWT_TTL_SECONDS:3600}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Prometheus scrapes /actuator/prometheus; health/info/metrics are kept
+        # for humans and the Docker health checks.
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true

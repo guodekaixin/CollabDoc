@@ -1,0 +1,184 @@
+# CollabDoc
+
+一个基于 **RGA CRDT** 的实时协同文档编辑器：多个浏览器副本可以并发编辑同一篇文档，服务端只做合并、持久化与广播，不依赖 OT 的中心化转换。前端原生 JS 本地优先（local-first），后端 Spring WebSocket + MySQL 事件日志。
+
+## 技术栈
+
+- **Java 17** / **Spring Boot 3.5.14**
+- **Spring WebSocket**（`TextWebSocketHandler`，不是 Netty）
+- **MySQL 8.4**：`op_log` 事件日志 + `doc_snapshot` 快照
+- **Redis 可选缓存**：通过 `DocumentCache` 接口预留；当前默认实现为进程内缓存，缓存故障自动回源数据库
+- **原生 JavaScript + CRDT**：`contenteditable` 编辑器，无 React/Vue
+- 测试：JUnit 5 + AssertJ + jqwik（属性测试）+ H2（test profile）
+
+## 架构
+
+```mermaid
+flowchart LR
+    subgraph B["浏览器：每个窗口一个 replica"]
+        UI["contenteditable 编辑器"]
+        JS["crdt.js<br/>RGA 副本 + 本地操作"]
+        UI --> JS
+    end
+
+    JS <-->|"WebSocket /ws/doc/:docId<br/>INSERT / DELETE / SYNC"| GW
+
+    subgraph S["Spring Boot 3.5 / Java 17"]
+        GW["Spring WebSocket 网关<br/>DocWebSocketHandler"]
+        RM["RoomManager<br/>docId -> Room 房间隔离"]
+        DOC["Room 内服务端 RGA 副本"]
+        GW --> RM --> DOC
+    end
+
+    DOC -->|"追加事件日志 / 定期快照"| DB[("MySQL 8.4<br/>op_log / doc_snapshot")]
+    DOC -.->|"可选快照缓存"| CACHE[("Redis（可选）<br/>当前默认进程内缓存")]
+    DB -->|"lastLamport 之后的缺失操作"| GW
+```
+
+要点：
+
+- 每个 `docId` 对应一个 `Room`，房间之间完全隔离；房间空了保留 5 分钟再回收。
+- 服务端为每个房间维护一份 `RgaDocument` 副本，收到操作后先合并、再落库、再广播。
+- 快照每 100 条操作写一次；恢复时仍会回放完整 `op_log`，因为 RGA 的后续插入依赖字符 ID 与墓碑锚点，纯文本快照不足以重建结构。
+
+## 三条数据流
+
+### 1. 本地编辑：零等待
+
+`contenteditable` 的输入事件触发前后缀 diff，把变更转成字符级 `INSERT` / `DELETE`：
+
+1. 先应用到浏览器里的 JS `RgaDocument`，立即刷新本地文本与字符计数；
+2. 再把每条 `Operation` 通过 WebSocket 发给服务端；
+3. 本地输入不等待服务端确认，因此输入延迟只取决于浏览器本身。
+
+### 2. 远端同步：服务端合并 + 房间广播
+
+服务端 `DocWebSocketHandler` 收到 JSON 操作后：
+
+1. `Room.apply()` 在文档锁内调用 `RgaDocument.applyRemote()`，乱序或重复投递都能安全合并；
+2. `DocumentStore.onOperation()` 把操作追加到 `op_log`，每满 100 条写一次快照；
+3. `Room.broadcast()` 把**原始 payload** 转发给同房间的其他 session，不回发给发送者。
+
+### 3. 断线重连：按 `lastLamport` 补 SYNC
+
+客户端握手 URL 带上自己已见的最大 Lamport：
+
+```text
+ws://host/ws/doc/{docId}?siteId=...&lastLamport=123
+```
+
+服务端 `findAfter(docId, lastLamport)` 按 Lamport 升序取出缺失操作，逐条封装成 `SYNC` 帧补发。客户端用 `applyRemote` 合并后重绘。断线期间产生的本地操作进入前端 `outbox`，重连后按顺序补发；重复操作由 CRDT 的幂等性吸收。
+
+## RGA 算法核心
+
+每个字符有一个全局唯一 `CharId = (Lamport, siteId)`：先比 Lamport，再按 `siteId` 字典序破平，得到所有副本一致的全序。插入时记录前驱 `refId`；删除不物理移除，只打墓碑，保留位置作为后续插入的锚点。并发插入到同一位置时，从 `refId` 之后开始跳过 `CharId` 更大的节点，直到遇到更小的 ID；依赖尚未到达的操作先进入 pending，前驱到达后重试。于是最终顺序只由 ID 全序和 `refId` 决定，与投递顺序无关，所有副本收敛到同一内容。
+
+## 快速开始
+
+### 0. 本机 JDK 17 与 `mvn17.sh`
+
+本项目固定使用 **JDK 17**。仓库根目录的 `mvn17.sh` 只是为了避免 Git Bash 下 `mvnw` / classworlds 的路径问题：它把 `JAVA_HOME` 指向 `C:/Program Files/Java/jdk-17`，并直接调用本机 Maven（`C:/Program Files/Java/apache-maven-3.9.16/bin/mvn.cmd`）。所有命令都通过它执行：
+
+```bash
+bash mvn17.sh -version
+```
+
+### 1. 跑测试（无需 MySQL / Redis）
+
+```bash
+bash mvn17.sh test
+```
+
+当前结果：**29 个测试全部通过**（含 200 组 jqwik 随机并发序列 + 10 客户端并发压测）。测试 profile 使用 H2 内存库，schema 由 `src/main/resources/schema.sql` 自动初始化。
+
+### 2. 本机没有 MySQL 时启动（test profile + H2）
+
+```bash
+bash mvn17.sh spring-boot:run \
+  -Dspring-boot.run.profiles=test \
+  -Dspring-boot.run.useTestClasspath=true
+```
+
+然后打开 <http://localhost:8080/?doc=demo>，用两个浏览器窗口编辑同一 `docId` 即可看到实时同步。
+
+> **为什么必须加 `-Dspring-boot.run.useTestClasspath=true`？**
+> H2 在 `pom.xml` 里是 `<scope>test</scope>`，`spring-boot:run` 默认只使用运行时 classpath，直接执行 `... -Dspring-boot.run.profiles=test` 会报
+> `Cannot load driver class: org.h2.Driver`。先跑 `mvn test` 也不会改变依赖 scope，必须显式让插件带上 test classpath（本机已实测可启动，Tomcat 监听 8080）。
+
+### 3. 生产模式（MySQL 8.4）
+
+```bash
+# 1) 建库并导入表结构（生产不会自动执行 schema.sql）
+mysql -u root -p -e "CREATE DATABASE collabdoc CHARACTER SET utf8mb4;"
+mysql -u root -p collabdoc < src/main/resources/schema.sql
+
+# 2) 配置连接信息并启动
+export COLLABDOC_DB_USERNAME=collabdoc
+export COLLABDOC_DB_PASSWORD='your-password'
+bash mvn17.sh spring-boot:run
+```
+
+生产 profile 默认连接 `jdbc:mysql://localhost:3306/collabdoc`，可用 `application.yml` 或环境变量覆盖。`spring.sql.init.mode=never`，建表交给部署流程。
+
+### 4. Redis 缓存（可选）
+
+`DocumentCache` 是缓存扩展点，默认 `InMemoryDocumentCache`。当前仓库没有引入 Redis 客户端依赖；需要多实例共享快照缓存时，实现一个 `DocumentCache` Bean 即可，读写失败会被 `DocumentStore` 捕获并回源 MySQL，不影响主流程。
+
+## 实测性能
+
+压测代码：`src/test/java/com/.../stress/ConcurrentEditingStressTest.java`。
+
+**测试条件**
+
+- 10 个并发客户端（真实线程，同一启动栅栏），每个客户端插入 100 个字符，再删除每第 10 个字符；
+- 共 **1000 INSERT + 100 DELETE = 1100 次操作**；
+- 10 个副本各自已包含本客户端历史，再交叉应用完整操作集，共 **11,000 次 `applyRemote`**（自身操作按幂等重放计入）；
+- 合并顺序按客户端轮转、每个副本使用不同起点，模拟不同的广播到达顺序；
+- 本机 Windows 11、JDK 17.0.12、Maven 3.9.16；在完整 `bash mvn17.sh test` 的同一 JVM 内测得；
+- 1 轮预热丢弃，5 轮计时取中位数；只测**纯内存 CRDT 合并**，不含 WebSocket 网络、JSON 序列化和 MySQL 写入。
+
+**一次验收运行的输出（2026-12-09）**
+
+```text
+================ CollabDoc stress test ================
+Config        : 10 concurrent clients x 100 inserts + 10 deletes/client
+Operations    : 1100 total (1000 INSERT + 100 DELETE)
+Merge calls   : 11000 applyRemote (10 replicas x 1100 ops, own ops replayed idempotently)
+Merge time    : 49.058 ms (median of 5 rounds; min 44.954, max 87.634)
+Throughput    : 224,223 ops/s (median)
+Convergence   : 10/10 replicas content() identical, length 900
+Memory (RGA)  : totalChars=1000, visibleChars=900, tombstones=100, ratio=1.111
+========================================================
+```
+
+- **收敛**：10/10 个副本的 `content()` 完全一致，长度 900，`pendingOperationCount=0`；断言失败会让测试直接失败。
+- **内存结构**：节点数 `totalChars=1000`，可见字符 `visibleChars=900`，墓碑 100，比值 **1.111**。墓碑用于保留插入锚点，后续可通过快照 + 稳定前缀做 GC。
+- 计时随机器负载和 JVM 状态波动；同一测试单独运行时中位数会明显低于套件内运行（本机观察到约 13 ms 量级），因此上表只代表这次完整验收运行的实测值，不做跨环境承诺。
+
+## 目录结构
+
+```text
+src/main/java/com/.../
+  crdt/          RGA 核心：CharId / Operation / RgaDocument
+  gateway/       Spring WebSocket 网关、Room / RoomManager、握手拦截器
+  persistence/   op_log、快照、DocumentStore、可替换缓存
+src/main/resources/static/
+  crdt.js        JS 版 RGA（与 Java 对等）
+  editor.js      contenteditable + diff + WebSocket + 重连
+src/test/java/com/.../
+  crdt/          单元测试 + jqwik 属性测试
+  gateway/       房间隔离、广播、断线清理
+  persistence/   H2 下的写入、快照、重连补发
+  stress/        10 客户端并发压测
+```
+
+## 已知限制
+
+- 房间状态在单进程内，未做多实例房间路由；多实例部署需要共享广播（如 Redis Pub/Sub）并把房间归属做一致性路由。
+- 没有鉴权、限流和操作级权限；`setAllowedOrigins("*")` 仅适合本地演示。
+- 墓碑只增不减，未实现物理 GC；长时间高频删除的文档需要配合完整状态快照或稳定前缀清理。
+- 压测覆盖算法层合并，不覆盖真实网络、数据库和前端渲染的端到端吞吐。
+
+## 简历素材
+
+见 [`docs/RESUME_BULLETS.md`](docs/RESUME_BULLETS.md)：4 条 bullet，附面试官可能追问的问题与回答要点。

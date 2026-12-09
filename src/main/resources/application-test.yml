@@ -1,0 +1,19 @@
+# Test profile: embedded H2 in MySQL compatibility mode.  No external MySQL,
+# Redis or Docker is required.
+spring:
+  datasource:
+    url: "jdbc:h2:mem:collabdoc;MODE=MySQL;DB_CLOSE_DELAY=-1"
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+collabdoc:
+  jwt:
+    # Deterministic test key; only used with the H2 in-memory test profile.
+    # Intentionally a well-known non-secret value so no credential is committed.
+    secret: test-only-jwt-secret-not-real-credential-0001
+    ttl-seconds: 3600

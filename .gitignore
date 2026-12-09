@@ -1,0 +1,43 @@
+# ---- Build output ----
+target/
+build/
+out/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# ---- Test / tooling artifacts ----
+.jqwik-database
+*.log
+logs/
+
+# ---- IDE / editor ----
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Local secrets / overrides ----
+# Never commit real credentials or machine-local overrides.
+.env
+.env.local
+.env.*.local
+*.local.yml
+application-local.yml
+application-local.properties
+
+# ---- Node (smoke scripts use built-ins only; ignore any accidental install) ----
+node_modules/
+
+# ---- Docker ----
+*.pid

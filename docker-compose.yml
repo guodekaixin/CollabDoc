@@ -1,0 +1,49 @@
+name: collabdoc
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: collabdoc-mysql
+    environment:
+      MYSQL_DATABASE: collabdoc
+      MYSQL_USER: collabdoc
+      MYSQL_PASSWORD: ${COLLABDOC_DB_PASSWORD:-change-me}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-root}
+    ports:
+      # Fixed host port so the local app/tests can reach MySQL; the container
+      # port stays the standard 3306.
+      - "13306:3306"
+    volumes:
+      - collabdoc-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: collabdoc-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/collabdoc?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+      SPRING_DATASOURCE_USERNAME: collabdoc
+      SPRING_DATASOURCE_PASSWORD: ${COLLABDOC_DB_PASSWORD:-change-me}
+      # schema.sql is written for H2 first; MySQL 8 rejects
+      # "CREATE INDEX IF NOT EXISTS".  Continue-on-error still creates both
+      # tables and merely skips that one index statement.
+      SPRING_SQL_INIT_MODE: always
+      SPRING_SQL_INIT_CONTINUE_ON_ERROR: "true"
+    restart: unless-stopped
+
+volumes:
+  collabdoc-mysql-data:
+    name: collabdoc-mysql-data
