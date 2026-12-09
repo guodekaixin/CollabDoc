@@ -118,6 +118,25 @@ public final class RgaDocument {
     }
 
     /**
+     * Reports whether {@code id} names a character that exists in this replica
+     * and has not been tombstoned.
+     *
+     * <p>This is a read-only query: it never inserts, deletes or buffers
+     * anything, so it is safe to use for derived metadata such as whether a
+     * comment anchor is still present in the visible document.</p>
+     *
+     * @return {@code true} only when the character exists and is visible;
+     *         {@code false} for an unknown id, a tombstone, or {@code null}
+     */
+    public boolean isVisible(CharId id) {
+        if (id == null) {
+            return false;
+        }
+        CharNode node = nodesById.get(id);
+        return node != null && !node.tombstone;
+    }
+
+    /**
      * Returns the number of stored characters, including tombstones.
      * Useful for diagnostics and tests.
      */

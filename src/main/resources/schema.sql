@@ -48,3 +48,24 @@ CREATE TABLE IF NOT EXISTS doc_acl (
     PRIMARY KEY (doc_id, username),
     CHECK (`role` IN ('OWNER', 'EDITOR', 'VIEWER'))
 );
+
+-- Threaded comments anchored to a CRDT character position.  An anchor is the
+-- (lamport, site_id) pair that identifies a character in the RGA; it is not a
+-- foreign key because characters live in the replayed op_log, not in a table.
+-- A top-level comment has parent_id NULL; replies point at their parent.
+-- `comment` is quoted because COMMENT is a keyword in both H2 and MySQL.
+CREATE TABLE IF NOT EXISTS `comment` (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    doc_id VARCHAR(255) NOT NULL,
+    author VARCHAR(64) NOT NULL,
+    content TEXT NOT NULL,
+    anchor_lamport BIGINT NOT NULL,
+    anchor_site_id VARCHAR(255) NOT NULL,
+    parent_id BIGINT,
+    resolved BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Supports listing a document's comments newest-first.
+-- H2 accepts IF NOT EXISTS; MySQL 8 does not, so production applies this once.
+CREATE INDEX IF NOT EXISTS idx_comment_doc_id ON `comment` (doc_id);
