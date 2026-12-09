@@ -491,29 +491,27 @@ body.resizing-sidebar {
   box-shadow: var(--shadow-xs);
 }
 
-/* WO-25: each sidebar module carries its own diagonal tint so the modules are
-   easy to tell apart.  The gradient fills the whole card as its background,
-   running from the top-left corner towards the bottom-right (135deg) and
-   fading into the plain surface so text contrast stays intact.  Every module
-   uses a different hue. */
-#presence-panel {
-  background: linear-gradient(135deg, #e0f0ff 0%, #f3f9ff 52%, #ffffff 100%);
+/* WO-26: the module tint is now a short header band that hugs the title row
+   only.  It bleeds to the card edges and fades from top-left to bottom-right,
+   so each module stays colour-coded without tinting the body text area. */
+#presence-panel .panel-head {
+  background: linear-gradient(135deg, #cfe8ff 0%, #eef7ff 100%);
 }
 
-#doc-panel {
-  background: linear-gradient(135deg, #e9e8ff 0%, #f5f4ff 52%, #ffffff 100%);
+#doc-panel .panel-head {
+  background: linear-gradient(135deg, #dedbff 0%, #f1f0ff 100%);
 }
 
-#members-panel {
-  background: linear-gradient(135deg, #ddf7e9 0%, #f2fdf7 52%, #ffffff 100%);
+#members-panel .panel-head {
+  background: linear-gradient(135deg, #cbf2df 0%, #ecfbf4 100%);
 }
 
-#history-panel {
-  background: linear-gradient(135deg, #ffeccc 0%, #fff8ec 52%, #ffffff 100%);
+#history-panel .panel-head {
+  background: linear-gradient(135deg, #ffe0b3 0%, #fff4e6 100%);
 }
 
-#comments-panel {
-  background: linear-gradient(135deg, #fde3f0 0%, #fff4fa 52%, #ffffff 100%);
+#comments-panel .panel-head {
+  background: linear-gradient(135deg, #fbd2e6 0%, #fff0f7 100%);
 }
 
 .panel-head {
@@ -522,7 +520,10 @@ body.resizing-sidebar {
   align-items: center;
   justify-content: space-between;
   gap: 2px 10px;
-  margin-bottom: var(--space-3);
+  /* WO-26: bleed to the card edges so the tinted band covers the title row. */
+  margin: -14px -14px var(--space-3);
+  padding: 9px 14px;
+  border-radius: var(--radius) var(--radius) 0 0;
   min-width: 0;
 }
 
@@ -571,7 +572,9 @@ body.resizing-sidebar {
 }
 
 .panel.collapsed .panel-head {
-  margin-bottom: 0;
+  /* WO-26: collapsed card is just the band, so fill it to the bottom edge. */
+  margin-bottom: -14px;
+  border-radius: var(--radius);
 }
 
 .panel-sub {
