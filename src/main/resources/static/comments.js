@@ -514,11 +514,6 @@
     var head = document.createElement('div');
     head.className = 'comment-head';
 
-    var author = document.createElement('strong');
-    author.className = 'comment-author';
-    author.textContent = comment.author || '未知用户';
-    head.appendChild(author);
-
     var time = document.createElement('time');
     time.className = 'comment-time';
     if (comment.createdAt) {
@@ -526,8 +521,6 @@
     }
     time.textContent = formatTime(comment.createdAt);
     head.appendChild(time);
-
-    article.appendChild(head);
 
     // WO-24: location title — "#<n>" plus the text just before the anchor.
     var preview = previewBeforeAnchor(comment, context.snapshot);
@@ -553,7 +546,8 @@
     previewEl.textContent = preview;
     title.appendChild(previewEl);
 
-    article.appendChild(title);
+    head.insertBefore(title, time);
+    article.appendChild(head);
 
     // WO-30: body reads "<author>：<content>" so the author stays visible
     // on the card while the title above remains the anchor-location label.
