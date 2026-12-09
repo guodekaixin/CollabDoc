@@ -7,7 +7,7 @@
   var COLLAPSED_KEY = STORAGE_PREFIX + '.collapsed-panels';
   var WIDTH_KEY = STORAGE_PREFIX + '.sidebar-width';
 
-  var DEFAULT_WIDTH = 320;
+  var DEFAULT_WIDTH = 380;
   var MIN_WIDTH = 240;
   var MAX_WIDTH = 560;
   var MAX_VIEWPORT_SHARE = 0.45;
