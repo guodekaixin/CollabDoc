@@ -283,6 +283,16 @@
     docInput.placeholder = authUsername
       ? '输入文档 ID，例如 ' + authUsername
       : '输入文档 ID';
+
+    // Notify the comments panel (WO-16) about document/login/role changes.
+    window.dispatchEvent(new CustomEvent('collabdoc:state', {
+      detail: {
+        docId: currentDocId,
+        role: currentRole,
+        username: authUsername,
+        loggedIn: Boolean(authToken)
+      }
+    }));
   }
 
   function applyAuthState() {
@@ -1370,4 +1380,68 @@
   } else {
     setNotice(authMessageEl, '请先登录或注册，然后开始协同编辑。', 'info');
   }
+
+  // ---- Comments bridge (WO-16) -------------------------------------------
+  //
+  // The comments panel (comments.js) needs read access to the current session
+  // and to the character under the caret.  Everything else stays private to
+  // this IIFE.
+
+  /**
+   * Returns the CharId ({lamport, siteId}) of the character at the current
+   * caret, or null when the caret is outside #editor or the document is empty.
+   * The editor renders the document as a single text node, so the DOM caret
+   * offset is also the index into visibleIds.  A caret at the very end maps to
+   * the last visible character.
+   */
+  function anchorAtCaret() {
+    try {
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) {
+        return null;
+      }
+      if (visibleIds.length === 0) {
+        return null;
+      }
+
+      const range = selection.getRangeAt(0);
+      const node = range.startContainer;
+      if (!node || (node !== editor && !editor.contains(node))) {
+        return null;
+      }
+
+      let offset;
+      if (node === editor) {
+        // Element-level range: offset is a child index.  With the single text
+        // node this is either before the text (start) or after it (end).
+        offset = range.startOffset === 0 ? 0 : editor.textContent.length;
+      } else if (node.nodeType === 3) {
+        offset = range.startOffset;
+      } else {
+        return null;
+      }
+
+      if (offset === visibleIds.length) {
+        return visibleIds[visibleIds.length - 1] || null;
+      }
+      if (offset >= 0 && offset < visibleIds.length) {
+        return visibleIds[offset] || null;
+      }
+      return null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  window.CollabDocBridge = {
+    getSession: function () {
+      return {
+        docId: currentDocId,
+        token: authToken,
+        username: authUsername,
+        role: currentRole
+      };
+    },
+    getAnchor: anchorAtCaret
+  };
 })();

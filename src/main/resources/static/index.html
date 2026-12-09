@@ -105,6 +105,37 @@
         </form>
         <p id="grant-message" class="notice" role="status" aria-live="polite"></p>
       </section>
+
+      <section id="comments-panel" class="comments-panel panel" aria-label="评论">
+        <div class="panel-head">
+          <h2>评论</h2>
+          <select id="comments-filter" class="comments-filter" aria-label="评论筛选">
+            <option value="open">未解决</option>
+            <option value="all" selected>全部</option>
+            <option value="resolved">已解决</option>
+          </select>
+        </div>
+
+        <p id="comment-anchor-hint" class="comment-anchor-hint">请先在文中放置光标</p>
+
+        <div id="comments-list" class="comments-list" aria-live="polite">
+          <p class="comments-empty">请先登录并打开文档后查看评论。</p>
+        </div>
+
+        <form id="comment-form" class="comment-form" novalidate>
+          <label class="comment-field" for="comment-input">
+            <span class="field-label">新评论</span>
+            <textarea id="comment-input" class="comment-input" rows="3"
+                      maxlength="2000" spellcheck="false"
+                      placeholder="针对光标位置写一条评论…" disabled></textarea>
+          </label>
+          <div class="comment-form-actions">
+            <button id="comment-submit" class="doc-btn doc-btn-primary" type="submit" disabled>添加评论</button>
+          </div>
+        </form>
+
+        <p id="comment-message" class="notice" role="status" aria-live="polite"></p>
+      </section>
     </aside>
 
     <main class="editor-area">
@@ -127,5 +158,6 @@
 
   <script src="crdt.js"></script>
   <script src="editor.js"></script>
+  <script src="comments.js"></script>
 </body>
 </html>
