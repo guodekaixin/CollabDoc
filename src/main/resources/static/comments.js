@@ -511,23 +511,12 @@
       focusCommentAnchor(comment);
     });
 
-    var head = document.createElement('div');
-    head.className = 'comment-head';
-
-    var author = document.createElement('strong');
-    author.className = 'comment-author';
-    author.textContent = comment.author || '未知用户';
-    head.appendChild(author);
-
-    var time = document.createElement('time');
-    time.className = 'comment-time';
-    if (comment.createdAt) {
-      time.dateTime = String(comment.createdAt);
+    // WO-29: the author name is no longer printed on the card face — on a
+    // numeric test account it read as a stray index number.  Keep it on the
+    // article as a tooltip so authorship stays discoverable on hover.
+    if (comment.author) {
+      article.title = '作者：' + comment.author;
     }
-    time.textContent = formatTime(comment.createdAt);
-    head.appendChild(time);
-
-    article.appendChild(head);
 
     // WO-24: location title — "#<n>" plus the text just before the anchor.
     var preview = previewBeforeAnchor(comment, context.snapshot);
@@ -562,6 +551,16 @@
 
     var meta = document.createElement('div');
     meta.className = 'comment-meta';
+
+    // WO-29: the timestamp moved into the meta line now that the head is gone.
+    var time = document.createElement('time');
+    time.className = 'comment-time';
+    if (comment.createdAt) {
+      time.dateTime = String(comment.createdAt);
+    }
+    time.textContent = formatTime(comment.createdAt);
+    meta.appendChild(time);
+
     if (comment.orphaned === true) {
       meta.appendChild(badge('原文已删除', 'orphan'));
     }
