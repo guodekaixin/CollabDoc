@@ -5,10 +5,15 @@
 ## 技术栈
 
 - **Java 17** / **Spring Boot 3.5.14**
-- **Spring WebSocket**（`TextWebSocketHandler`，不是 Netty）
-- **MySQL 8.4**：`op_log` 事件日志 + `doc_snapshot` 快照
+- **Spring WebSocket**（`TextWebSocketHandler`，不是 Netty）+ **REST API**
+- **JWT（jjwt）+ BCrypt**：注册/登录、密码哈希、会话校验
+- **文档 ACL**：按 `docId` 授权，角色为 **OWNER / EDITOR / VIEWER**
+- **MySQL 8.4**：`op_log` 事件日志 + `doc_snapshot` 快照，以及评论/版本/ACL 表
 - **Redis 可选缓存**：通过 `DocumentCache` 接口预留；当前默认实现为进程内缓存，缓存故障自动回源数据库
+- **协作语义模块**：comment（评论/回复/解决/孤儿检测）、awareness（在线成员与光标）、version（历史/diff/恢复）
+- **可观测性**：Spring Boot Actuator（health）+ Prometheus 指标
 - **原生 JavaScript + CRDT**：`contenteditable` 编辑器，无 React/Vue
+- **Docker Compose**：应用 + MySQL 一键编排
 - 测试：JUnit 5 + AssertJ + jqwik（属性测试）+ H2（test profile）
 
 ## 架构
@@ -18,21 +23,34 @@ flowchart LR
     subgraph B["浏览器：每个窗口一个 replica"]
         UI["contenteditable 编辑器"]
         JS["crdt.js<br/>RGA 副本 + 本地操作"]
+        FE["comments.js / presence.js / history.js"]
         UI --> JS
+        UI --> FE
     end
 
-    JS <-->|"WebSocket /ws/doc/:docId<br/>INSERT / DELETE / SYNC"| GW
+    JS <-->|"WebSocket /ws/doc/:docId<br/>INSERT / DELETE / SYNC / AWARENESS"| GW
+    FE <-->|"REST /api/auth /api/docs<br/>评论 / 版本 / 授权"| REST
 
     subgraph S["Spring Boot 3.5 / Java 17"]
         GW["Spring WebSocket 网关<br/>DocWebSocketHandler"]
+        AUTH["Auth + ACL<br/>JWT / BCrypt / doc_acl<br/>OWNER / EDITOR / VIEWER"]
         RM["RoomManager<br/>docId -> Room 房间隔离"]
         DOC["Room 内服务端 RGA 副本"]
+        AW["Awareness<br/>在线成员 / 光标（内存态）"]
+        REST["REST API"]
+        CM["Comment 模块<br/>评论 / 回复 / 孤儿检测"]
+        VER["Version 模块<br/>历史 / diff / 恢复"]
+        GW --> AUTH
+        GW --> AW
         GW --> RM --> DOC
+        REST --> AUTH
+        REST --> CM
+        REST --> VER
     end
 
-    DOC -->|"追加事件日志 / 定期快照"| DB[("MySQL 8.4<br/>op_log / doc_snapshot")]
+    DOC -->|"追加事件日志 / 定期快照"| DB[("MySQL 8.4<br/>op_log / doc_snapshot / comment / version")]
     DOC -.->|"可选快照缓存"| CACHE[("Redis（可选）<br/>当前默认进程内缓存")]
-    DB -->|"lastLamport 之后的缺失操作"| GW
+    DB -->|"findAfterVector 之后的缺失操作"| GW
 ```
 
 要点：
@@ -40,8 +58,21 @@ flowchart LR
 - 每个 `docId` 对应一个 `Room`，房间之间完全隔离；房间空了保留 5 分钟再回收。
 - 服务端为每个房间维护一份 `RgaDocument` 副本，收到操作后先合并、再落库、再广播。
 - 快照每 100 条操作写一次；恢复时仍会回放完整 `op_log`，因为 RGA 的后续插入依赖字符 ID 与墓碑锚点，纯文本快照不足以重建结构。
+- WebSocket 握手先校验 JWT 与文档 ACL：文档的第一个访问者成为 OWNER，其余用户由 OWNER 授予 EDITOR / VIEWER；VIEWER 只能读取和发送感知消息。
 
-## 三条数据流
+## 已实现功能
+
+- **JWT 登录/注册**：BCrypt 存储口令，登录签发 JWT，WebSocket 握手与 REST 接口都校验 Bearer token。
+- **文档 ACL 与授权接口**：`GET /api/docs/{docId}/role`、`POST /api/docs/{docId}/grant`，角色为 OWNER / EDITOR / VIEWER。
+- **CRDT 协同编辑**：浏览器与服务端各持一份 RGA 副本，并发 INSERT / DELETE 最终收敛一致。
+- **断线补发**：版本向量握手 + `findAfterVector`，补齐分区期间产生的缺失操作。
+- **评论/回复/解决/孤儿检测**：评论锚定 `(lamport, siteId)` CharId，被锚定字符删除后标记 `orphaned`。
+- **在线成员与光标感知**：`AWARENESS_UPDATE` / `AWARENESS` / `AWARENESS_SNAPSHOT`，内存态、不落库。
+- **版本历史/diff/恢复**：保存版本、行级 diff、append-only 恢复并自动生成 pre-restore checkpoint。
+- **actuator health + Prometheus 指标**：`/actuator/health` 与 `/actuator/prometheus` 暴露自定义协作指标。
+- **Docker Compose 部署**：`docker compose up -d` 启动应用与 MySQL。
+
+## 四条数据流
 
 ### 1. 本地编辑：零等待
 
@@ -59,15 +90,19 @@ flowchart LR
 2. `DocumentStore.onOperation()` 把操作追加到 `op_log`，每满 100 条写一次快照；
 3. `Room.broadcast()` 把**原始 payload** 转发给同房间的其他 session，不回发给发送者。
 
-### 3. 断线重连：按 `lastLamport` 补 SYNC
+### 3. 断线重连：按版本向量补 SYNC
 
-客户端握手 URL 带上自己已见的最大 Lamport：
+客户端握手 URL 带上自己每个站点已见的 Lamport 计数（版本向量）：
 
 ```text
-ws://host/ws/doc/{docId}?siteId=...&lastLamport=123
+ws://host/ws/doc/{docId}?vector=A:5,C:4
 ```
 
-服务端 `findAfter(docId, lastLamport)` 按 Lamport 升序取出缺失操作，逐条封装成 `SYNC` 帧补发。客户端用 `applyRemote` 合并后重绘。断线期间产生的本地操作进入前端 `outbox`，重连后按顺序补发；重复操作由 CRDT 的幂等性吸收。
+服务端 `findAfterVector(docId, seen)` 逐站点比较：只要某条操作的 `lamport` 大于它在向量里对应站点的阈值，就补发该操作，逐条封装成 `SYNC` 帧。客户端用 `applyRemote` 合并后重绘。这修复了早期只带单个 `lastLamport` 水位线时，落后站点产生的低 lamport 操作被永久跳过的问题（WO-6）。旧 `findAfter(docId, lastLamport)` 仍保留兼容，但不再是同步主路径。断线期间产生的本地操作进入前端 `outbox`，重连后按顺序补发；重复操作由 CRDT 的幂等性吸收。
+
+### 4. 在线感知：只广播、不落库
+
+客户端发送 `AWARENESS_UPDATE`（光标 CharId + 可选的 `selectionEnd`），服务端把当前房间的完整成员列表以 `AWARENESS` / `AWARENESS_SNAPSHOT` 帧广播给其他人。感知状态是**短暂态**：只存在于 `AwarenessService` 的内存里，不写 MySQL，也不进入 `op_log`；连接关闭即从列表移除。服务端对更新广播做 100ms 节流，客户端发送做 150ms 节流，心跳不触发广播。
 
 ## RGA 算法核心
 
@@ -89,7 +124,7 @@ bash mvn17.sh -version
 bash mvn17.sh test
 ```
 
-当前结果：**29 个测试全部通过**（含 200 组 jqwik 随机并发序列 + 10 客户端并发压测）。测试 profile 使用 H2 内存库，schema 由 `src/main/resources/schema.sql` 自动初始化。
+当前结果：**140 个测试全部通过**（在原有 200 组 jqwik 随机并发序列 + 10 客户端并发压测之上，新增 ACL/JWT、评论、awareness、版本历史与向量同步的单元/集成测试）。测试 profile 使用 H2 内存库，schema 由 `src/main/resources/schema.sql` 自动初始化。
 
 ### 2. 本机没有 MySQL 时启动（test profile + H2）
 
@@ -104,6 +139,19 @@ bash mvn17.sh spring-boot:run \
 > **为什么必须加 `-Dspring-boot.run.useTestClasspath=true`？**
 > H2 在 `pom.xml` 里是 `<scope>test</scope>`，`spring-boot:run` 默认只使用运行时 classpath，直接执行 `... -Dspring-boot.run.profiles=test` 会报
 > `Cannot load driver class: org.h2.Driver`。先跑 `mvn test` 也不会改变依赖 scope，必须显式让插件带上 test classpath（本机已实测可启动，Tomcat 监听 8080）。
+
+集成冒烟脚本 `scripts/wo19-integration-smoke.mjs` 需要一个监听 **18089** 的服务实例。用 test profile 指定端口启动后，另开终端运行：
+
+```bash
+bash mvn17.sh spring-boot:run \
+  -Dspring-boot.run.profiles=test \
+  -Dspring-boot.run.useTestClasspath=true \
+  -Dspring-boot.run.arguments=--server.port=18089
+
+node scripts/wo19-integration-smoke.mjs
+```
+
+脚本默认请求 `http://127.0.0.1:18089`，可用 `COLLABDOC_BASE` 覆盖。
 
 ### 3. 生产模式（MySQL 8.4）
 
@@ -123,6 +171,23 @@ bash mvn17.sh spring-boot:run
 ### 4. Redis 缓存（可选）
 
 `DocumentCache` 是缓存扩展点，默认 `InMemoryDocumentCache`。当前仓库没有引入 Redis 客户端依赖；需要多实例共享快照缓存时，实现一个 `DocumentCache` Bean 即可，读写失败会被 `DocumentStore` 捕获并回源 MySQL，不影响主流程。
+
+## 验收脚本
+
+所有脚本只使用 Node 内置 `fetch` / `WebSocket`，无需安装依赖。除标注外都需要一个已启动的服务实例。
+
+| 脚本 | 用途 | 期望端口 |
+| --- | --- | --- |
+| `scripts/check-frontend-ids.mjs` | 校验 `index.html` 仍包含前端依赖的 31 个 DOM id | 无需服务 |
+| `scripts/frontend-logic-smoke.js` | 前端访问链：role 预检 → WS 认领 → 无权限 403 | 默认 8080（示例用 18080） |
+| `scripts/skeleton-smoke.js` | 注册/登录 → 认领文档 → 授权 EDITOR → 双端 WS | 默认 8080（示例用 18080） |
+| `scripts/ws-auth-smoke.js` | 注册/登录 + 带 token 握手，以及无 token / 坏 token 拒绝 | 默认 8080（示例用 18080） |
+| `scripts/wo12-comment-smoke.mjs` | 评论创建/列表/解决/级联删除，VIEWER 403 | 18080 |
+| `scripts/wo12-anchor-smoke.mjs` | 评论锚点与孤儿检测（删除锚定字符后 `orphaned=true`） | 18080 |
+| `scripts/wo13-presence-smoke.mjs` | 双客户端在线列表、光标广播、非法帧 ERROR、离开移除、文档隔离 | 18081 |
+| `scripts/wo14-version-smoke.mjs` | 版本创建/列表/diff、append-only 恢复与权限 | 18082 |
+| `scripts/wo17-presence-ui-smoke.mjs` | 浏览器 + Node 客户端双向 presence（需浏览器状态文件） | 18087 |
+| `scripts/wo19-integration-smoke.mjs` | 三用户同房间串联评论/感知/版本/隔离 | 18089（`COLLABDOC_BASE` 可覆盖） |
 
 ## 实测性能
 
@@ -159,24 +224,40 @@ Memory (RGA)  : totalChars=1000, visibleChars=900, tombstones=100, ratio=1.111
 
 ```text
 src/main/java/com/.../
-  crdt/          RGA 核心：CharId / Operation / RgaDocument
+  crdt/          RGA 核心：CharId / Operation / RgaDocument / VectorClock
   gateway/       Spring WebSocket 网关、Room / RoomManager、握手拦截器
+  auth/          JWT / BCrypt、文档 ACL（OWNER/EDITOR/VIEWER）、授权接口
+  comment/       评论/回复/解决/删除、CharId 锚点与孤儿检测
+  awareness/     在线成员与光标（内存态、100ms 广播节流）
+  version/       版本历史、行级 diff、append-only 恢复
   persistence/   op_log、快照、DocumentStore、可替换缓存
+  metrics/       Prometheus 自定义指标
 src/main/resources/static/
   crdt.js        JS 版 RGA（与 Java 对等）
   editor.js      contenteditable + diff + WebSocket + 重连
+  comments.js    评论面板、锚点缓存、孤儿状态刷新
+  presence.js    在线成员列表与远端光标覆盖层
+  history.js     版本历史面板、diff 展示、恢复
 src/test/java/com/.../
   crdt/          单元测试 + jqwik 属性测试
-  gateway/       房间隔离、广播、断线清理
-  persistence/   H2 下的写入、快照、重连补发
+  gateway/       房间隔离、广播、断线清理、awareness
+  auth/          JWT / ACL 权限
+  comment/       评论与锚点
+  awareness/     感知状态与节流
+  version/       版本、diff、恢复
+  metrics/       Prometheus 端点
+  persistence/   H2 下的写入、快照、重连补发、向量同步
   stress/        10 客户端并发压测
 ```
 
 ## 已知限制
 
 - 房间状态在单进程内，未做多实例房间路由；多实例部署需要共享广播（如 Redis Pub/Sub）并把房间归属做一致性路由。
+- 评论、在线感知、版本历史都按 `docId` 隔离，但仍运行在单进程模型里（感知状态不落库）；多实例部署同样需要房间路由与共享广播。
 - 墓碑只增不减，未实现物理 GC；长时间高频删除的文档需要配合完整状态快照或稳定前缀清理。
 - 压测覆盖算法层合并，不覆盖真实网络、数据库和前端渲染的端到端吞吐。
+- 没有邮件、通知或 webhook；协作提醒只在页面内展示。
+- 不支持富文本，编辑器只处理纯文本 contenteditable。
 
 ## 凭证配置（重要）
 
@@ -200,4 +281,4 @@ bash scripts/git-sync.sh "feat: 你的改动说明"
 
 ## 简历素材
 
-见 [`docs/RESUME_BULLETS.md`](docs/RESUME_BULLETS.md)：4 条 bullet，附面试官可能追问的问题与回答要点。
+见 [`docs/RESUME_BULLETS.md`](docs/RESUME_BULLETS.md)：7 条 bullet，附面试官可能追问的问题与回答要点。

@@ -197,6 +197,20 @@ A：给关键 bean 加启动自检或直接暴露 health/指标端点让外部�
 
 ---
 
+### B2. 集成冒烟里 `cursors[username]` 取到 undefined，被服务端正确当成心跳（WO-19）
+
+**现象**：三用户集成冒烟在「owner 光标可见」断言失败；三个客户端的 awareness 列表都在，但所有用户的 `cursor` 都是 `null`，`lastActive` 却在变化。
+
+**排查**：打印每个客户端的最后一帧 `AWARENESS`，发现 cursor 全 null 而 lastActive 在更新——说明 `AWARENESS_UPDATE` 确实到达了服务端，却被判定为 heartbeat。读 `DocWebSocketHandler.parseCursor`：`cursor` 字段缺失时返回 `null` 而不抛异常，`Presence.isHeartbeat(null, null)` 成立。
+
+**根因**：脚本里 `cursors` 用字面量键 `{owner, editor, viewer}`，而循环里的 `username` 是实际用户名 `wo19_owner_<ts>`；`cursors[username]` 得到 `undefined`，`JSON.stringify` 又把值为 `undefined` 的键整个省略，服务端收不到 `cursor`。
+
+**修复**：`cursors` 改用实际用户名作键（`cursors[owner] = {...}`）。
+
+**验证**：修复后 28 项断言全过，`WO19 INTEGRATION SMOKE PASSED`。
+
+**30 秒讲法**：断言失败先怀疑产品、再怀疑网络，最后怀疑自己的测试数据。这次是测试脚本把 `undefined` 序列化掉了，服务端「缺字段=心跳」的行为是对的——它反而帮我定位了脚本 bug。
+
 ## 第四部分：环境/工具链坑（不要讲成技术 bug）
 
 下面这些是真实踩过的，但属于**环境限制和工具问题**，面试里讲出来面试官只会觉得"环境折腾"，不会觉得你有技术深度。**自己知道就行**，用途是：万一被问"遇到什么困难怎么解决"，可以挑 1-2 个体现"不卡住、找替代路径"的讲法，绝不展开。
@@ -253,5 +267,71 @@ A：给关键 bean 加启动自检或直接暴露 health/指标端点让外部�
 | S2 防回归集成测试 | `src/test/java/com/collabdoc/metrics/PrometheusMetricsEndpointTest.java` |
 | A1 属性测试生成器 | `src/test/java/com/collabdoc/crdt/RgaConvergencePropertyTest.java` |
 | A2/A3 测试修复 | `GatewayContextTest.java` / `DocumentStoreTest.java` |
-| 全量测试基线 | `bash mvn17.sh test` → **Tests run: 50, Failures: 0, Errors: 0** |
+| 全量测试基线 | `bash mvn17.sh test` → **Tests run: 140, Failures: 0, Errors: 0** |
 | 部署可观测性实测 | `docker compose up -d` → `/actuator/health` UP + `/actuator/prometheus` 6 行自定义指标 |
+
+---
+
+## 第六部分：协作语义层与前端接入的真实 bug
+
+### C1. 点评论输入框后光标锚点丢失，评论静默失败（WO-16）
+
+**现象**：在编辑器中把光标放到某处，再点评论输入框输入内容并提交，评论没有创建，页面也没有任何报错。
+
+**排查**：复现时发现焦点一进入 `#comment-input`，`#editor` 的 selection 就消失；`comments.js` 在 `selectionchange` 里实时调用 `getAnchor()`，此时返回 `null`，提交分支又直接 return，没有写 `#comment-message`。
+
+**根因**：锚点没有缓存，且失败路径静默——UI 把「焦点离开编辑器」误判成「用户没有选位置」。
+
+**修复**：缓存最后一次有效锚点 `lastAnchor`；提交时用 `getAnchor() || lastAnchor`；两者都为空才提示；任何非 2xx 都把错误写进消息区；切换文档/退出登录时清空缓存。
+
+**验证**：真实浏览器按复现步骤可成功创建评论；`node scripts/check-frontend-ids.mjs` 仍为 31 个 id，`bash mvn17.sh test` 140/140。
+
+**30 秒讲法**：点评论框会让编辑器失焦，锚点实时取值变成 null，提交就静默失败。我缓存最后一个有效锚点，并保证任何失败都有可见提示，而不是让用户以为点不动。
+
+---
+
+### C2. 删除锚定文字后评论列表不刷新（WO-16）
+
+**现象**：评论锚定的字符被删除后，列表仍显示评论正常，只有整页刷新才出现「原文已删除」。
+
+**排查**：后端 `orphaned` 是读取时根据 CharId 是否可见动态计算的，所以数据是对的；问题在前端没有在文档编辑后重新拉取列表。
+
+**根因**：评论面板只在创建/手动刷新时请求，编辑器 `input` 与评论列表之间没有联动。
+
+**修复**：给 `#editor` 的 `input` 加约 1000ms 防抖，重新拉取当前文档 `?resolved=all` 并保持当前筛选；如果焦点在评论面板的输入框里则跳过，避免打断用户输入。
+
+**验证**：浏览器删除锚定字符后约 1 秒自动出现「原文已删除」；测试 140/140，31 个 id 校验通过。
+
+**30 秒讲法**：`orphaned` 是服务端读时算的，前端只要在编辑后重新拉一次列表就行；我用 1 秒防抖避免打字时刷接口，并跳过评论面板正在输入的情况。
+
+---
+
+### C3. 版本面板首次加载卡在「无权进行此操作」（WO-18）
+
+**现象**：OWNER 首次打开自己的文档，版本历史卡片显示无权/0 条，接口直接 fetch 却返回 200；F5 后恢复正常。
+
+**排查**：首次加载时 `history.js` 早于 `editor.js` 的 role 预检拿到 token/role，请求被判 403；失败信息写入后，`applySession()` 的去重签名只含 `docId|loggedIn`，后续状态事件签名相同直接 return，永久不重试。
+
+**根因**：去重签名忽略了权限上下文（role/token），把「暂时没角色」和「已经是 OWNER」当成同一状态；失败后也没有清掉签名。
+
+**修复**：签名加入 `role` 与 token 有无；加载失败时清空签名以便重试；成功分支清掉遗留错误消息。
+
+**验证**：真实浏览器首次加载直接显示版本列表；`node --check history.js` 通过，测试 140/140。
+
+**30 秒讲法**：403 本身是首屏时机问题，真正让它「粘住」的是前端缓存键漏了 role，导致后来的正确状态被去重掉。把 role/token 纳入签名，并在失败后允许重试就解决了。
+
+---
+
+### D1. Node 冒烟脚本在 Git Bash 下偶发 `stdin is not a tty`（WO-17）
+
+**现象**：`node scripts/wo17-presence-ui-smoke.mjs` 偶发直接退出，报 `stdin is not a tty`，同一脚本重跑有时又正常。
+
+**排查**：脚本本身只做 HTTP/WS 请求，不读 stdin；对比直接运行与通过管道/子进程运行，发现后者没有 TTY。加 `< /dev/null` 后稳定。
+
+**根因**：**环境/工具链问题，不是产品 bug**——Git Bash 下脚本进程继承了非 TTY 的 stdin，Node 启动或相关工具检查 TTY 时退出；与协作逻辑、服务端行为无关。
+
+**修复**：验收命令统一写成 `node scripts/xxx.mjs < /dev/null`，脚本不依赖交互输入。
+
+**验证**：同一命令连续运行稳定通过；服务端日志与业务断言均正常。
+
+**30 秒讲法**：这条我明确归为工具问题，不算技术 bug：脚本不读 stdin，是 Git Bash 的 TTY 环境导致偶发退出，加 `< /dev/null` 即可稳定复现。面试里只作为「遇到环境问题怎么绕开」带过。
