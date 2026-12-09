@@ -491,19 +491,29 @@ body.resizing-sidebar {
   box-shadow: var(--shadow-xs);
 }
 
-/* WO-24: a slim accent strip along the top edge makes each sidebar module read
-   as its own card.  The strip starts at the accent colour and fades out to the
-   right; it is out of the flow and never covers the collapse button. */
-.panel::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: linear-gradient(90deg, var(--accent), transparent);
-  pointer-events: none;
+/* WO-25: each sidebar module carries its own diagonal tint so the modules are
+   easy to tell apart.  The gradient fills the whole card as its background,
+   running from the top-left corner towards the bottom-right (135deg) and
+   fading into the plain surface so text contrast stays intact.  Every module
+   uses a different hue. */
+#presence-panel {
+  background: linear-gradient(135deg, #e0f0ff 0%, #f3f9ff 52%, #ffffff 100%);
+}
+
+#doc-panel {
+  background: linear-gradient(135deg, #e9e8ff 0%, #f5f4ff 52%, #ffffff 100%);
+}
+
+#members-panel {
+  background: linear-gradient(135deg, #ddf7e9 0%, #f2fdf7 52%, #ffffff 100%);
+}
+
+#history-panel {
+  background: linear-gradient(135deg, #ffeccc 0%, #fff8ec 52%, #ffffff 100%);
+}
+
+#comments-panel {
+  background: linear-gradient(135deg, #fde3f0 0%, #fff4fa 52%, #ffffff 100%);
 }
 
 .panel-head {
