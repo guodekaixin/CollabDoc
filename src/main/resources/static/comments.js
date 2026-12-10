@@ -52,6 +52,11 @@
   var lastPreviewSignature = ''; // WO-24: re-render titles when replica becomes ready
   var previewRetryTimer = 0;      // WO-24: retry rendering while replica is still empty
 
+  // WO-37b: inline anchor marks in the editor, keyed by the card's own #N.
+  var sequenceById = {};      // comment id -> the #N shown on its card
+  var anchorLayer = document.getElementById('anchor-layer');
+  var anchorFrame = 0;
+
   function readToken() {
     try {
       return window.localStorage.getItem(TOKEN_KEY) || '';
@@ -260,31 +265,32 @@
     return isNaN(parsed) ? 0 : parsed;
   }
 
-  function formatTime(iso) {
-    var value = timeValue(iso);
-    if (!value) {
-      return '';
-    }
-    var date = new Date(value);
-    var now = new Date();
-    var sameDay = date.getFullYear() === now.getFullYear() &&
-      date.getMonth() === now.getMonth() &&
-      date.getDate() === now.getDate();
-    var hhmm = pad2(date.getHours()) + ':' + pad2(date.getMinutes());
-    if (sameDay) {
-      return hhmm;
-    }
-    var age = now.getTime() - value;
-    var day = 24 * 60 * 60 * 1000;
-    if (age >= 0 && age < 7 * day) {
-      return Math.max(1, Math.floor(age / day)) + ' 天前';
-    }
-    return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' +
-      pad2(date.getDate()) + ' ' + hhmm;
+  function relativeTime(iso) {
+    var parsed = Date.parse(iso);
+    if (isNaN(parsed)) return '';
+    var now = Date.now();
+    var diff = now - parsed;
+    if (diff < 0) diff = 0;
+    var minute = 60000, hour = 3600000, day = 86400000;
+    if (diff < minute) return '刚刚';
+    if (diff < hour) return Math.floor(diff / minute) + ' 分钟前';
+    if (diff < day) return Math.floor(diff / hour) + ' 小时前';
+    if (diff < 7 * day) return Math.floor(diff / day) + ' 天前';
+    return absoluteTime(iso);
+  }
+
+  function absoluteTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+      ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
 
   function emptyState(message, kind) {
     listEl.textContent = '';
+    // WO-37b: no cards means no marks; drop any stale ones.
+    sequenceById = {};
+    scheduleAnchorLayout();
     if (kind !== 'empty') {
       var line = document.createElement('p');
       line.className = 'comments-empty';
@@ -456,6 +462,82 @@
       : '该位置不在当前文档中', 'error');
   }
 
+  // ---- Inline anchor marks (WO-37b) ---------------------------------------
+
+  function scheduleAnchorLayout() {
+    if (anchorFrame) return;
+    anchorFrame = window.requestAnimationFrame(function () {
+      anchorFrame = 0;
+      layoutAnchorMarks();
+    });
+  }
+
+  function layoutAnchorMarks() {
+    if (!anchorLayer) return;
+    anchorLayer.textContent = '';
+    var bridge = window.CollabDocBridge;
+    if (!bridge || typeof bridge.getAnchorRect !== 'function') return;
+    if (!loggedIn || !currentDocId || loadedDocId !== currentDocId) return;
+
+    // Only unresolved ROOT comments get a mark; replies belong to the thread.
+    var roots = comments.filter(function (c) {
+      return isComment(c) && !c.parentId && c.resolved !== true &&
+        c.orphaned !== true;
+    });
+
+    roots.forEach(function (comment) {
+      var seq = sequenceById[String(comment.id)];
+      if (!seq) return;
+      var rect = null;
+      try {
+        rect = bridge.getAnchorRect({
+          lamport: comment.anchorLamport,
+          siteId: comment.anchorSiteId
+        });
+      } catch (error) {
+        rect = null;
+      }
+      if (!rect) return;
+
+      var mark = document.createElement('span');
+      mark.className = 'anchor-mark';
+      mark.style.left = rect.left + 'px';
+      mark.style.top = rect.top + 'px';
+      mark.style.height = rect.height + 'px';
+
+      var pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'anchor-pin';
+      pin.textContent = String(seq);
+      pin.setAttribute('aria-label', '定位第 ' + seq + ' 条评论');
+      pin.style.left = (rect.edge + 8) + 'px';
+      pin.style.top = rect.top + 'px';
+      pin.addEventListener('click', function (event) {
+        event.stopPropagation();
+        revealComment(comment);
+      });
+
+      anchorLayer.appendChild(mark);
+      anchorLayer.appendChild(pin);
+    });
+  }
+
+  /** Opens the comments tab, scrolls the card into view, flashes the anchor. */
+  function revealComment(comment) {
+    var tab = document.getElementById('rail-tab-comments');
+    if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+    var card = listEl.querySelector(
+      '[data-comment-id="' + String(comment.id) + '"]');
+    if (card) {
+      card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      card.classList.add('is-highlighted');
+      window.setTimeout(function () {
+        card.classList.remove('is-highlighted');
+      }, 1200);
+    }
+    focusCommentAnchor(comment);
+  }
+
   var PREVIEW_CHARS = 24;
   var PREVIEW_ORPHANED = '（原文已删除）';
 
@@ -548,8 +630,9 @@
     time.className = 'comment-time';
     if (comment.createdAt) {
       time.dateTime = String(comment.createdAt);
+      time.title = absoluteTime(comment.createdAt);
     }
-    time.textContent = formatTime(comment.createdAt);
+    time.textContent = relativeTime(comment.createdAt);
     head.appendChild(time);
 
     // WO-24: location title — "#<n>" plus the text just before the anchor.
@@ -609,7 +692,7 @@
     }
     if (canModerate(comment)) {
       actions.appendChild(actionButton(
-        comment.resolved === true ? '取消解决' : '标记已解决',
+        comment.resolved === true ? '取消解决' : '解决',
         function () {
           resolveComment(comment);
         }));
@@ -647,6 +730,7 @@
 
   function renderComments() {
     listEl.textContent = '';
+    sequenceById = {};
 
     if (!loggedIn || !currentDocId) {
       emptyState('请先登录并打开文档后查看评论。');
@@ -694,6 +778,7 @@
       };
       context.seen[String(root.id)] = true;
       counter.value += 1;
+      sequenceById[String(root.id)] = counter.value;
       thread.appendChild(renderComment(root, context, 0, counter.value));
       listEl.appendChild(thread);
     });
@@ -702,6 +787,9 @@
     // CRDT replica syncs, so every preview would wrongly read "original
     // deleted".  Retry a few times as the replica fills in.
     schedulePreviewRetry(retryState);
+
+    // WO-37b: marks mirror the cards that were just rendered.
+    scheduleAnchorLayout();
   }
 
   /**
@@ -1095,6 +1183,23 @@
       scheduleEditorRefresh();
     });
   }
+
+  // WO-37b: keep the inline marks aligned with the text as it reflows.  No
+  // polling: input, DOM mutations and resize all coalesce into one rAF pass.
+  var anchorEditorEl = document.getElementById('editor');
+  if (anchorEditorEl) {
+    anchorEditorEl.addEventListener('input', scheduleAnchorLayout);
+    var anchorObserver = new MutationObserver(function () {
+      scheduleAnchorLayout();
+    });
+    anchorObserver.observe(anchorEditorEl, {
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+  }
+  window.addEventListener('resize', scheduleAnchorLayout);
+
   window.addEventListener(STATE_EVENT, applySession);
 
   // editor.js has already booted by the time this script runs, so seed the

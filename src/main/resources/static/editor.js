@@ -33,7 +33,7 @@
 
   // WO-22: a comment click asks for a bright flash at its CharId anchor.
   const FOCUS_ANCHOR_EVENT = 'collabdoc:focus-anchor';
-  const ANCHOR_FLASH_MS = 4000;
+  const ANCHOR_FLASH_MS = 1600;
 
   const editor = document.getElementById('editor');
   const editorArea = document.querySelector('.editor-area');
@@ -1747,51 +1747,66 @@
     return -1;
   }
 
-  /** Shows the marker at `anchor`; returns false without flashing when lost. */
-  function flashAnchorAt(anchor, orphaned) {
-    if (orphaned === true) {
-      return false;
+  /**
+   * Geometry of the character at `anchor` in .editor-area content space.
+   * Returns {left, top, height} or null when the character is not present.
+   */
+  function anchorRectOf(anchor) {
+    if (!anchor || typeof anchor.lamport !== 'number' ||
+        typeof anchor.siteId !== 'string') {
+      return null;
     }
     const offset = visibleIndexFor(anchor);
-    if (offset < 0 || !anchorFlashEl || !editorArea) {
-      return false;
-    }
-
+    if (offset < 0 || !editorArea) return null;
     const textNode = editor.firstChild;
-    if (!textNode || textNode.nodeType !== Node.TEXT_NODE) {
-      return false;
-    }
+    if (!textNode || textNode.nodeType !== Node.TEXT_NODE) return null;
     const length = textNode.textContent.length;
-    if (offset >= length) {
-      return false;
-    }
-
+    if (offset >= length) return null;
     const range = document.createRange();
     try {
       range.setStart(textNode, offset);
       range.setEnd(textNode, offset + 1);
     } catch (error) {
-      return false;
+      return null;
     }
     const rect = range.getBoundingClientRect();
-    if (!rect) {
-      return false;
-    }
-
-    // Coordinates are relative to .editor-area's padding box and expressed in
-    // scrollable-content space, matching the remote-caret overlay.
+    if (!rect) return null;
     const areaRect = editorArea.getBoundingClientRect();
     let height = rect.height;
     if (!height) {
       const lineHeight = parseFloat(window.getComputedStyle(editor).lineHeight);
       height = lineHeight || 20;
     }
-    const left = rect.left - areaRect.left + editorArea.scrollLeft;
-    const top = rect.top - areaRect.top + editorArea.scrollTop;
+    return {
+      left: rect.left - areaRect.left + editorArea.scrollLeft,
+      top: rect.top - areaRect.top + editorArea.scrollTop,
+      height: Math.max(height, 12),
+      // Right edge of the writing column, in the same space, for the pins.
+      edge: editor.offsetLeft + editor.offsetWidth - editorArea.scrollLeft
+    };
+  }
+
+  /** Shows the marker at `anchor`; returns false without flashing when lost. */
+  function flashAnchorAt(anchor, orphaned) {
+    if (orphaned === true) {
+      return false;
+    }
+    if (!anchorFlashEl) {
+      return false;
+    }
+    // Coordinates are relative to .editor-area's padding box and expressed in
+    // scrollable-content space, matching the remote-caret overlay.
+    const rect = anchorRectOf(anchor);
+    if (!rect) {
+      return false;
+    }
+    const left = rect.left;
+    const top = rect.top;
+    const height = rect.height;
 
     anchorFlashEl.style.left = left + 'px';
     anchorFlashEl.style.top = top + 'px';
-    anchorFlashEl.style.height = Math.max(height, 12) + 'px';
+    anchorFlashEl.style.height = height + 'px';
 
     // Restart the pulse even when the same marker is clicked twice.
     anchorFlashEl.classList.remove('active');
@@ -1916,6 +1931,15 @@
         return false;
       }
       return anchorFlashHandled === true;
+    },
+
+    /**
+     * WO-37b: geometry of a comment anchor in .editor-area content space, or
+     * null when the character is no longer visible.  Read-only: comments.js
+     * draws its inline marks from this, so the math lives here once.
+     */
+    getAnchorRect: function (anchor) {
+      return anchorRectOf(anchor);
     },
 
     /**
