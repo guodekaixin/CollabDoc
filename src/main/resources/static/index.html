@@ -24,6 +24,19 @@
         window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     })();
+    /* R1: the gate is the signed-out entry. Mark the document before the
+       stylesheet paints so a stored session never flashes the gate and a
+       signed-out visitor never flashes the workspace. editor.js keeps this
+       class in sync afterwards (and mirrors it onto <body>). */
+    (function () {
+      var locked = true;
+      try {
+        locked = !window.localStorage.getItem('collabdoc.token');
+      } catch (err) {
+        /* storage unavailable: treat as signed out */
+      }
+      if (locked) document.documentElement.classList.add('auth-locked');
+    })();
   </script>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -79,6 +92,82 @@
     </symbol>
   </svg>
 
+  <!-- R1: full-screen authentication gate. This is the only #auth-form in the
+       page: signing in and registering both go through the real backend from
+       editor.js. The workspace below is inert and visually hidden until the
+       gate closes. -->
+  <div id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title">
+    <section class="auth-gate-brand" aria-label="CollabDoc 产品介绍">
+      <div class="auth-gate-brand-top">
+        <span class="auth-gate-logo" aria-hidden="true"><svg class="icon" focusable="false"><use href="#i-brand"></use></svg></span>
+        <span class="auth-gate-brand-name">CollabDoc</span>
+      </div>
+
+      <div class="auth-gate-brand-body">
+        <h1 class="auth-gate-brand-title">多人实时协同，<br>让每一次修订都清晰可溯。</h1>
+        <p class="auth-gate-brand-desc">
+          登录后自动挂载您的同名私有工作空间，支持行内评论锚点、快照版本 Diff 对比以及细粒度角色权限控制。
+        </p>
+        <ul class="auth-gate-features">
+          <li>
+            <strong>毫秒级状态同步</strong>
+            <span>远端光标实时感知，离线草稿自动保护。</span>
+          </li>
+          <li>
+            <strong>嵌套式版本回溯</strong>
+            <span>侧栏内联对比历史差异，一键无损恢复。</span>
+          </li>
+          <li>
+            <strong>真实身份与权限</strong>
+            <span>注册与登录由服务端校验，角色由后端判定。</span>
+          </li>
+        </ul>
+      </div>
+
+      <p class="auth-gate-brand-foot">CollabDoc Workspace · 统一身份认证门禁</p>
+    </section>
+
+    <section class="auth-gate-panel" aria-labelledby="auth-gate-title">
+      <div class="auth-gate-card">
+        <div class="auth-gate-mobile-brand" aria-hidden="true">
+          <span class="auth-gate-logo"><svg class="icon" focusable="false"><use href="#i-brand"></use></svg></span>
+          <span>CollabDoc</span>
+        </div>
+
+        <div class="auth-gate-head">
+          <h2 id="auth-gate-title">登录或注册</h2>
+          <p>登录后默认打开与用户名同名的私有文档；也可以输入文档 ID，打开所有者共享给你的文档。</p>
+        </div>
+
+        <form id="auth-form" class="auth-form" novalidate data-mode="login">
+          <div id="auth-fields" class="auth-fields">
+            <label class="auth-field" for="auth-username">
+              <span class="auth-label">用户名</span>
+              <input id="auth-username" name="username" type="text"
+                     autocomplete="username" maxlength="64" required
+                     placeholder="例如 alice">
+            </label>
+            <label class="auth-field" for="auth-password">
+              <span class="auth-label">密码</span>
+              <input id="auth-password" name="password" type="password"
+                     autocomplete="current-password" maxlength="128" required
+                     placeholder="请输入密码">
+            </label>
+          </div>
+          <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+          <div class="auth-actions">
+            <button id="auth-login" class="auth-btn auth-btn-primary" type="submit"
+                    aria-pressed="true">登录并进入工作台</button>
+            <button id="auth-register" class="auth-btn" type="submit"
+                    aria-pressed="false">注册新账号</button>
+          </div>
+        </form>
+
+        <p class="auth-gate-note">登录与注册均由服务端校验，不使用演示身份或本地假数据。</p>
+      </div>
+    </section>
+  </div>
+
   <header class="app-header">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg class="icon icon-badge" focusable="false"><use href="#i-brand"></use></svg></span>
@@ -122,6 +211,9 @@
     </section>
   </header>
 
+  <!-- R1: legacy dialog kept as a compatibility shell. The real form lives in
+       #auth-gate above; this dialog only redirects there if some old entry
+       point still opens it. -->
   <div id="auth-dialog" class="dialog" hidden>
     <div class="dialog-backdrop"></div>
     <div class="dialog-card" role="dialog" aria-modal="true"
@@ -131,28 +223,10 @@
         <button id="auth-dialog-close" class="icon-btn" type="button"
                 aria-label="关闭登录窗口"><svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
       </div>
-      <p class="dialog-desc">登录后默认打开与用户名同名的私有文档；也可以输入文档 ID，打开所有者共享给你的文档。</p>
-      <form id="auth-form" class="auth-form" novalidate>
-        <div id="auth-fields" class="auth-fields">
-          <label class="auth-field" for="auth-username">
-            <span class="auth-label">用户名</span>
-            <input id="auth-username" name="username" type="text"
-                   autocomplete="username" maxlength="64" required
-                   placeholder="例如 alice">
-          </label>
-          <label class="auth-field" for="auth-password">
-            <span class="auth-label">密码</span>
-            <input id="auth-password" name="password" type="password"
-                   autocomplete="current-password" maxlength="128" required
-                   placeholder="请输入密码">
-          </label>
-        </div>
-        <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
-        <div class="auth-actions">
-          <button id="auth-login" class="auth-btn auth-btn-primary" type="submit">登录</button>
-          <button id="auth-register" class="auth-btn" type="button">注册</button>
-        </div>
-      </form>
+      <p class="dialog-desc">登录与注册已移至全屏门禁页面。关闭本窗口后即可继续。</p>
+      <div class="auth-actions">
+        <button id="auth-dialog-gate" class="auth-btn auth-btn-primary" type="button">前往登录</button>
+      </div>
     </div>
   </div>
 

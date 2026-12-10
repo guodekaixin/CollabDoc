@@ -800,7 +800,18 @@
     }
 
     var login = document.getElementById('more-login');
-    if (login) login.addEventListener('click', function () { forward('auth-open'); });
+    if (login) login.addEventListener('click', function () {
+      /* R1: the gate replaces the old modal. When it is already on screen,
+         send focus to the username field instead of re-opening the dialog. */
+      var gate = document.getElementById('auth-gate');
+      if (gate && !gate.hidden) {
+        var username = document.getElementById('auth-username');
+        close(true);
+        if (username) username.focus();
+        return;
+      }
+      forward('auth-open');
+    });
     var logout = document.getElementById('more-logout');
     if (logout) logout.addEventListener('click', function () { forward('auth-logout'); });
     var presence = document.getElementById('more-presence');

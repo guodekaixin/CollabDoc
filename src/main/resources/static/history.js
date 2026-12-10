@@ -274,8 +274,12 @@
   }
 
   function setRestoreBackgroundInert(on) {
+    // R1: the auth gate also owns inert on these nodes. Closing the restore
+    // modal must not hand keyboard access back to a workspace that is still
+    // behind the signed-out gate, so a gate lock keeps them inert.
+    var gateLocked = document.documentElement.classList.contains('auth-locked');
     restoreBackgroundNodes().forEach(function (node) {
-      if (node) node.inert = on;
+      if (node) node.inert = on || gateLocked;
     });
   }
 

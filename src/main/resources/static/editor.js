@@ -66,6 +66,8 @@
   const accountAvatarEl = document.getElementById('account-avatar');
   const authDialog = document.getElementById('auth-dialog');
   const authDialogClose = document.getElementById('auth-dialog-close');
+  const authDialogGate = document.getElementById('auth-dialog-gate');
+  const authGate = document.getElementById('auth-gate');
 
   const docForm = document.getElementById('doc-form');
   const docInput = document.getElementById('doc-input');
@@ -135,6 +137,9 @@
   let authUsername = '';
   let authBusy = false;
   let grantBusy = false;
+  // 'login' or 'register'. The two existing auth buttons double as the mode
+  // switch: the active one is the submit button, the other switches modes.
+  let authMode = 'login';
 
   function readStorage(key) {
     try {
@@ -232,6 +237,28 @@
       }
     });
     authForm.setAttribute('aria-busy', busy ? 'true' : 'false');
+  }
+
+  /**
+   * The active mode owns the primary button; the other button is the switch.
+   * aria-pressed exposes the same state to assistive technology, and the
+   * submit label spells out what pressing it will do.
+   */
+  function setAuthMode(mode, options) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    const registering = authMode === 'register';
+    authForm.dataset.mode = authMode;
+    loginButton.textContent = registering ? '账号登录' : '登录并进入工作台';
+    registerButton.textContent = registering ? '注册并创建私有工作区' : '注册新账号';
+    loginButton.setAttribute('aria-pressed', registering ? 'false' : 'true');
+    registerButton.setAttribute('aria-pressed', registering ? 'true' : 'false');
+    loginButton.classList.toggle('auth-btn-primary', !registering);
+    registerButton.classList.toggle('auth-btn-primary', registering);
+    // Browsers offer a different password manager flow for the two modes.
+    passwordInput.setAttribute('autocomplete', registering ? 'new-password' : 'current-password');
+    if (!(options && options.keepNotice)) {
+      setNotice(authMessageEl, '');
+    }
   }
 
   function setConnectionState(state, label) {
@@ -387,32 +414,54 @@
       accountAvatarEl.textContent = initial || '?';
     }
 
+    // The gate is the signed-out entry. <html> carries the pre-paint class
+    // (index.html head script); <body> carries the scroll lock. Both are kept
+    // in sync here so logout, expired tokens and boot all land in one place.
+    document.documentElement.classList.toggle('auth-locked', !loggedIn);
+    document.body.classList.toggle('auth-gate-open', !loggedIn);
+    if (authGate) {
+      authGate.hidden = loggedIn;
+    }
+    if (authDialog) {
+      authDialog.hidden = true;
+    }
+    setBackgroundInert(!loggedIn);
+
     if (!loggedIn) {
       currentRole = null;
       currentDocId = currentDocId || '';
       lockEditor('locked');
       setConnectionState('locked', '未登录');
+      // Keep the current mode while a failed submit is on screen; a fresh
+      // logout goes back to the login tab (clearAuth resets it explicitly).
+      setAuthMode(authMode, { keepNotice: true });
+      if (authGate && !authGate.contains(document.activeElement)) {
+        usernameInput.focus();
+      }
     }
     updateDocUi();
   }
 
-  // ---- Login dialog -------------------------------------------------------
+  // ---- Auth gate ----------------------------------------------------------
+  //
+  // R1 replaces the modal entry point with a full-screen gate. The focus
+  // trap, inert background and Esc handling move with it; the old dialog is
+  // only a compatibility shell that redirects here.
 
   const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  const DIALOG_INERT_TARGETS = ['.app-header', '.app-shell', '#statusbar', '#status-error'];
-  let authDialogReturnFocus = null;
+  const GATE_INERT_TARGETS = [
+    '.app-header', '.app-shell', '#statusbar', '#status-error', '.mobile-bar',
+    '#auth-dialog', '#presence-popover', '#theme-popover',
+    '#restore-modal-backdrop', '#restore-confirm-area', '#sheet-backdrop'
+  ];
 
-  /** Focusable nodes inside the dialog card that are actually visible. */
-  function dialogFocusable() {
-    if (!authDialog) {
-      return [];
-    }
-    const card = authDialog.querySelector('.dialog-card');
-    if (!card) {
+  /** Focusable nodes inside the gate that are actually visible. */
+  function gateFocusable() {
+    if (!authGate) {
       return [];
     }
     return Array.prototype.filter.call(
-      card.querySelectorAll(FOCUSABLE_SELECTOR),
+      authGate.querySelectorAll(FOCUSABLE_SELECTOR),
       function (el) {
         return el.offsetParent !== null;
       }
@@ -420,7 +469,7 @@
   }
 
   function setBackgroundInert(on) {
-    DIALOG_INERT_TARGETS.forEach(function (selector) {
+    GATE_INERT_TARGETS.forEach(function (selector) {
       const targets = document.querySelectorAll(selector);
       Array.prototype.forEach.call(targets, function (target) {
         if (on) {
@@ -434,26 +483,35 @@
     });
   }
 
+  /** Shows the gate (or just returns focus to it) and focuses the username. */
   function openAuthDialog() {
-    if (!authDialog || !authDialog.hidden) {
+    if (!authGate) {
       return;
     }
-    authDialogReturnFocus = document.activeElement;
-    authDialog.hidden = false;
-    document.body.classList.add('dialog-open');
-    setBackgroundInert(true);
-    const focusable = dialogFocusable();
-    if (focusable.length) {
-      focusable[0].focus();
+    authGate.hidden = false;
+    document.documentElement.classList.add('auth-locked');
+    document.body.classList.add('auth-gate-open');
+    if (authDialog) {
+      authDialog.hidden = true;
     }
+    setBackgroundInert(true);
+    usernameInput.focus();
   }
 
+  /** Called after a successful login: the gate must already be hidden. */
   function closeAuthDialog(options) {
-    if (!authDialog || authDialog.hidden) {
+    if (authDialog) {
+      authDialog.hidden = true;
+    }
+    document.body.classList.remove('dialog-open');
+    if (!authToken) {
       return;
     }
-    authDialog.hidden = true;
-    document.body.classList.remove('dialog-open');
+    document.documentElement.classList.remove('auth-locked');
+    document.body.classList.remove('auth-gate-open');
+    if (authGate) {
+      authGate.hidden = true;
+    }
     setBackgroundInert(false);
     if (!(options && options.restoreFocus === false) &&
         authDialogReturnFocus &&
@@ -463,13 +521,15 @@
     authDialogReturnFocus = null;
   }
 
+  let authDialogReturnFocus = null;
+
   if (authOpenButton) {
     authOpenButton.addEventListener('click', openAuthDialog);
   }
   if (authDialogClose) {
     authDialogClose.addEventListener('click', function () {
       if (!authBusy) {
-        closeAuthDialog();
+        authDialog.hidden = true;
       }
     });
   }
@@ -478,26 +538,32 @@
     if (authDialogBackdrop) {
       authDialogBackdrop.addEventListener('click', function () {
         if (!authBusy) {
-          closeAuthDialog();
+          authDialog.hidden = true;
         }
       });
     }
   }
+  if (authDialogGate) {
+    authDialogGate.addEventListener('click', function () {
+      openAuthDialog();
+    });
+  }
 
   document.addEventListener('keydown', function (event) {
-    if (!authDialog || authDialog.hidden) {
+    if (!authGate || authGate.hidden) {
       return;
     }
     if (event.key === 'Escape' || event.key === 'Esc') {
-      if (!authBusy) {
-        closeAuthDialog();
-      }
+      // Signing in is mandatory, so Esc cannot dismiss the gate. Returning
+      // focus to the form keeps the keyboard path predictable.
+      event.preventDefault();
+      usernameInput.focus();
       return;
     }
     if (event.key !== 'Tab') {
       return;
     }
-    const focusable = dialogFocusable();
+    const focusable = gateFocusable();
     if (!focusable.length) {
       return;
     }
@@ -602,6 +668,8 @@
 
     setAuthBusy(true);
     setNotice(authMessageEl, mode === 'register' ? '正在注册…' : '正在登录…', 'info');
+    // Focus moves only after setAuthBusy(false): a disabled input ignores it.
+    let focusTarget = null;
 
     try {
       if (mode === 'register') {
@@ -658,6 +726,8 @@
       setNotice(authMessageEl,
         mode === 'register' ? '注册成功，已登录。' : '登录成功。', 'ok');
       closeAuthDialog({ restoreFocus: false });
+      // The next visitor to this gate starts on the login tab.
+      setAuthMode('login', { keepNotice: true });
 
       // Login no longer forces ?doc=demo: an explicit ?doc wins, otherwise the
       // user's own (private) document is opened and, if unclaimed, becomes
@@ -665,11 +735,29 @@
       const targetDoc = readDocFromUrl() || authUsername;
       enterDoc(targetDoc, { history: 'replace' });
     } catch (error) {
-      setNotice(authMessageEl,
-        error && error.message ? error.message : String(error), 'error');
+      const message = error && error.message ? error.message : String(error);
+      setNotice(authMessageEl, message, 'error');
+      // Send the keyboard back to the field the server complained about.
+      if (message.indexOf('用户名或密码错误') !== -1) {
+        focusTarget = passwordInput;
+      } else if (message.indexOf('用户名已存在') !== -1 ||
+                 message.indexOf('用户名和密码不能为空') !== -1 ||
+                 message.indexOf('请输入用户名和密码') !== -1) {
+        focusTarget = usernameInput;
+      } else if (!usernameInput.value.trim()) {
+        focusTarget = usernameInput;
+      } else if (!passwordInput.value) {
+        focusTarget = passwordInput;
+      }
     } finally {
       setAuthBusy(false);
       applyAuthState();
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        focusTarget.focus();
+        if (focusTarget === passwordInput) {
+          passwordInput.select();
+        }
+      }
     }
   }
 
@@ -699,6 +787,7 @@
     setNotice(docMessageEl, '');
     setNotice(grantMessageEl, '');
     membersPanel.hidden = true;
+    setAuthMode('login');
     applyAuthState();
     lockEditor('locked');
     setConnectionState('locked', '未登录');
@@ -1672,10 +1761,21 @@
 
   authForm.addEventListener('submit', function (event) {
     event.preventDefault();
-    submitAuth('login');
+    submitAuth(authMode);
   });
-  registerButton.addEventListener('click', function () {
-    submitAuth('register');
+  // The active mode button submits; the other one switches modes. aria-pressed
+  // mirrors the mode for assistive technology.
+  loginButton.addEventListener('click', function (event) {
+    if (authMode !== 'login') {
+      event.preventDefault();
+      setAuthMode('login');
+    }
+  });
+  registerButton.addEventListener('click', function (event) {
+    if (authMode !== 'register') {
+      event.preventDefault();
+      setAuthMode('register');
+    }
   });
   logoutButton.addEventListener('click', function () {
     clearAuth('已退出登录。', 'info');
@@ -1717,6 +1817,7 @@
     enterDoc(target, { history: 'none' });
   });
 
+  setAuthMode('login', { keepNotice: true });
   applyAuthState();
   refreshCharCount();
 
