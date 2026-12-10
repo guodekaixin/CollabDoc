@@ -67,19 +67,45 @@
   </div>
 
   <div class="app-shell">
-    <aside class="sidebar" aria-label="文档与成员">
-      <section id="presence-panel" class="presence-panel panel" aria-label="在线成员">
-        <div class="panel-head">
-          <h2>在线</h2>
-          <span class="presence-count panel-sub">0</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
-        </div>
-        <ul id="presence-list" class="presence-list">
-          <li class="presence-empty">暂无其他人在线</li>
-        </ul>
-      </section>
+    <nav class="rail" aria-label="功能导航">
+      <div class="rail-tabs" role="tablist" aria-label="侧栏面板">
+        <button id="rail-tab-docs" class="rail-btn" type="button" role="tab"
+                aria-selected="true" aria-controls="doc-panel"
+                data-tab="docs" title="文档" aria-label="文档">
+          <span class="rail-icon" aria-hidden="true">D</span>
+          <span class="rail-label">文档</span>
+        </button>
+        <button id="rail-tab-comments" class="rail-btn" type="button" role="tab"
+                aria-selected="false" aria-controls="comments-panel"
+                data-tab="comments" title="评论" aria-label="评论">
+          <span class="rail-icon" aria-hidden="true">C</span>
+          <span class="rail-label">评论</span>
+          <span id="rail-badge-comments" class="rail-badge" hidden>0</span>
+        </button>
+        <button id="rail-tab-history" class="rail-btn" type="button" role="tab"
+                aria-selected="false" aria-controls="history-panel"
+                data-tab="history" title="版本历史" aria-label="版本历史">
+          <span class="rail-icon" aria-hidden="true">H</span>
+          <span class="rail-label">历史</span>
+        </button>
+        <button id="rail-tab-members" class="rail-btn" type="button" role="tab"
+                aria-selected="false" aria-controls="members-panel"
+                data-tab="members" title="成员与授权" aria-label="成员与授权" hidden>
+          <span class="rail-icon" aria-hidden="true">M</span>
+          <span class="rail-label">成员</span>
+        </button>
+      </div>
+      <button id="presence-toggle" class="rail-btn rail-btn-utility" type="button"
+              aria-expanded="false" aria-controls="presence-popover"
+              title="在线成员" aria-label="在线成员">
+        <span class="rail-icon rail-icon-dot" aria-hidden="true"></span>
+        <span id="rail-badge-presence" class="rail-badge">0</span>
+      </button>
+    </nav>
 
-      <section id="doc-panel" class="panel doc-panel" aria-label="文档选择">
+    <aside class="sidebar" aria-label="文档与成员">
+      <section id="doc-panel" class="panel doc-panel is-active" role="tabpanel"
+               aria-labelledby="rail-tab-docs" aria-label="文档选择">
         <div class="panel-head">
           <h2>文档</h2>
           <span class="panel-sub">切换或新建</span>
@@ -100,71 +126,14 @@
         </form>
 
         <p id="doc-message" class="notice" role="status" aria-live="polite"></p>
+
+        <p class="hint">
+          登录后默认打开与用户名同名的私有文档；也可以输入文档 ID，打开所有者共享给你的文档。
+        </p>
       </section>
 
-      <p class="hint">
-        登录后默认打开与用户名同名的私有文档；也可以输入文档 ID，打开所有者共享给你的文档。
-      </p>
-
-      <section id="members-panel" class="members-panel panel" aria-label="成员与授权" hidden>
-        <div class="panel-head">
-          <h2>成员与授权</h2>
-          <span class="panel-sub">仅 OWNER 可见</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
-        </div>
-        <ul id="members-list" class="members-list">
-          <li class="members-empty">加载中…</li>
-        </ul>
-        <form id="grant-form" class="grant-form" novalidate>
-          <label class="grant-field" for="grant-username">
-            <span class="field-label">用户名</span>
-            <input id="grant-username" type="text" maxlength="64"
-                   autocomplete="off" placeholder="要授权的用户名">
-          </label>
-          <label class="grant-field" for="grant-role">
-            <span class="field-label">角色</span>
-            <select id="grant-role">
-              <option value="EDITOR">EDITOR（可编辑）</option>
-              <option value="VIEWER">VIEWER（只读）</option>
-            </select>
-          </label>
-          <button id="grant-submit" class="doc-btn doc-btn-primary" type="submit">授权</button>
-        </form>
-        <p id="grant-message" class="notice" role="status" aria-live="polite"></p>
-      </section>
-
-      <section id="history-panel" class="history-panel panel" aria-label="版本历史" hidden>
-        <div class="panel-head">
-          <h2>版本历史</h2>
-          <span id="history-count" class="panel-sub">0</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
-        </div>
-
-        <form id="version-form" class="version-form" novalidate>
-          <label class="version-field" for="version-label">
-            <span class="field-label">版本标签（可选）</span>
-            <input id="version-label" name="label" type="text" maxlength="255"
-                   autocomplete="off" spellcheck="false" placeholder="例如 初稿完成">
-          </label>
-          <button id="version-create" class="doc-btn doc-btn-primary" type="submit">保存当前版本</button>
-        </form>
-
-        <ul id="version-list" class="version-list"></ul>
-
-        <p id="version-message" class="notice" role="status" aria-live="polite"></p>
-
-        <div id="history-diff" class="history-diff" hidden>
-          <div class="history-diff-head">
-            <strong id="history-diff-title">版本对比</strong>
-            <select id="history-to" class="history-diff-select" aria-label="对比目标版本"></select>
-            <button id="history-diff-close" class="comment-action" type="button">关闭</button>
-          </div>
-          <div id="history-diff-body" class="history-diff-body"></div>
-          <button id="version-restore" class="doc-btn" type="button">恢复到此版本</button>
-        </div>
-      </section>
-
-      <section id="comments-panel" class="comments-panel panel" aria-label="评论">
+      <section id="comments-panel" class="comments-panel panel" role="tabpanel"
+               aria-labelledby="rail-tab-comments" aria-label="评论">
         <div class="panel-head">
           <h2>评论</h2>
           <select id="comments-filter" class="comments-filter" aria-label="评论筛选">
@@ -195,6 +164,66 @@
 
         <p id="comment-message" class="notice" role="status" aria-live="polite"></p>
       </section>
+
+      <section id="history-panel" class="history-panel panel" role="tabpanel"
+               aria-labelledby="rail-tab-history" aria-label="版本历史" hidden>
+        <div class="panel-head">
+          <h2>版本历史</h2>
+          <span id="history-count" class="panel-sub">0</span>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
+        </div>
+
+        <form id="version-form" class="version-form" novalidate>
+          <label class="version-field" for="version-label">
+            <span class="field-label">版本标签（可选）</span>
+            <input id="version-label" name="label" type="text" maxlength="255"
+                   autocomplete="off" spellcheck="false" placeholder="例如 初稿完成">
+          </label>
+          <button id="version-create" class="doc-btn doc-btn-primary" type="submit">保存当前版本</button>
+        </form>
+
+        <ul id="version-list" class="version-list"></ul>
+
+        <p id="version-message" class="notice" role="status" aria-live="polite"></p>
+
+        <div id="history-diff" class="history-diff" hidden>
+          <div class="history-diff-head">
+            <strong id="history-diff-title">版本对比</strong>
+            <select id="history-to" class="history-diff-select" aria-label="对比目标版本"></select>
+            <button id="history-diff-close" class="comment-action" type="button">关闭</button>
+          </div>
+          <div id="history-diff-body" class="history-diff-body"></div>
+          <button id="version-restore" class="doc-btn" type="button">恢复到此版本</button>
+        </div>
+      </section>
+
+      <section id="members-panel" class="members-panel panel" role="tabpanel"
+               aria-labelledby="rail-tab-members" aria-label="成员与授权" hidden>
+        <div class="panel-head">
+          <h2>成员与授权</h2>
+          <span class="panel-sub">仅 OWNER 可见</span>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
+        </div>
+        <ul id="members-list" class="members-list">
+          <li class="members-empty">加载中…</li>
+        </ul>
+        <form id="grant-form" class="grant-form" novalidate>
+          <label class="grant-field" for="grant-username">
+            <span class="field-label">用户名</span>
+            <input id="grant-username" type="text" maxlength="64"
+                   autocomplete="off" placeholder="要授权的用户名">
+          </label>
+          <label class="grant-field" for="grant-role">
+            <span class="field-label">角色</span>
+            <select id="grant-role">
+              <option value="EDITOR">EDITOR（可编辑）</option>
+              <option value="VIEWER">VIEWER（只读）</option>
+            </select>
+          </label>
+          <button id="grant-submit" class="doc-btn doc-btn-primary" type="submit">授权</button>
+        </form>
+        <p id="grant-message" class="notice" role="status" aria-live="polite"></p>
+      </section>
     </aside>
 
     <div id="sidebar-resizer" role="separator" aria-orientation="vertical" title="拖拽调整宽度，双击恢复默认"></div>
@@ -204,6 +233,20 @@
       <div id="remote-cursors" class="remote-cursors" aria-hidden="true"></div>
       <div id="anchor-flash" class="anchor-flash" aria-hidden="true"></div>
     </main>
+  </div>
+
+  <div id="presence-popover" class="presence-popover" hidden role="dialog"
+       aria-label="在线成员">
+    <section id="presence-panel" class="presence-panel panel" aria-label="在线成员">
+      <div class="panel-head">
+        <h2>在线</h2>
+        <span class="presence-count panel-sub">0</span>
+        <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
+      </div>
+      <ul id="presence-list" class="presence-list">
+        <li class="presence-empty">暂无其他人在线</li>
+      </ul>
+    </section>
   </div>
 
   <p id="status-error" class="error-banner" role="alert" hidden></p>

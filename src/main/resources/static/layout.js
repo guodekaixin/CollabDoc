@@ -229,9 +229,259 @@
     restoreWidth();
   }
 
+  /* ------------------------------------------------------------------------
+     WO-35 P3: icon rail + single panel
+     ------------------------------------------------------------------------ */
+
+  var TAB_PANELS = {
+    docs: 'doc-panel',
+    comments: 'comments-panel',
+    history: 'history-panel',
+    members: 'members-panel'
+  };
+  var TAB_BUTTONS = {
+    docs: 'rail-tab-docs',
+    comments: 'rail-tab-comments',
+    history: 'rail-tab-history',
+    members: 'rail-tab-members'
+  };
+  var TAB_ORDER = ['docs', 'comments', 'history', 'members'];
+  var DEFAULT_TAB = 'docs';
+  var currentTab = DEFAULT_TAB;
+
+  function tabPanel(name) {
+    return document.getElementById(TAB_PANELS[name]);
+  }
+
+  function tabButton(name) {
+    return document.getElementById(TAB_BUTTONS[name]);
+  }
+
+  function tabFromHash() {
+    var name = (window.location.hash || '').replace(/^#/, '');
+    return TAB_PANELS.hasOwnProperty(name) ? name : DEFAULT_TAB;
+  }
+
+  /* Selection is the is-active class, never panel.hidden: hidden belongs to
+     the modules and means availability, not which tab is showing. */
+  function activateTab(name, opts) {
+    if (!TAB_PANELS.hasOwnProperty(name)) name = DEFAULT_TAB;
+    var panel = tabPanel(name);
+    if (!panel || panel.hidden) {
+      name = DEFAULT_TAB;
+      panel = tabPanel(name);
+    }
+    if (!panel) return;
+    currentTab = name;
+
+    for (var i = 0; i < TAB_ORDER.length; i++) {
+      var key = TAB_ORDER[i];
+      var item = tabPanel(key);
+      if (item) item.classList.toggle('is-active', key === name);
+      var button = tabButton(key);
+      if (button) {
+        button.setAttribute('aria-selected', key === name ? 'true' : 'false');
+      }
+    }
+
+    if (!(opts && opts.skipHash)) {
+      try {
+        history.replaceState(null, '', '#' + name);
+      } catch (err) {
+        /* ignore: tab still works without a hash */
+      }
+    }
+  }
+
+  function visibleTabs() {
+    var names = [];
+    for (var i = 0; i < TAB_ORDER.length; i++) {
+      var name = TAB_ORDER[i];
+      var button = tabButton(name);
+      var panel = tabPanel(name);
+      if (button && !button.hidden && panel && !panel.hidden) names.push(name);
+    }
+    return names;
+  }
+
+  function onRailKeydown(event) {
+    var key = event.key;
+    var mobile = window.matchMedia &&
+      window.matchMedia('(max-width: 640px)').matches;
+    var visible = visibleTabs();
+    if (!visible.length) return;
+
+    var index = visible.indexOf(currentTab);
+    if (index === -1) index = 0;
+    var next;
+
+    if (key === 'ArrowDown' || (mobile && key === 'ArrowRight')) {
+      next = visible[(index + 1) % visible.length];
+    } else if (key === 'ArrowUp' || (mobile && key === 'ArrowLeft')) {
+      next = visible[(index - 1 + visible.length) % visible.length];
+    } else if (key === 'Home') {
+      next = visible[0];
+    } else if (key === 'End') {
+      next = visible[visible.length - 1];
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    activateTab(next);
+    var button = tabButton(next);
+    if (button) button.focus();
+  }
+
+  function initTabs() {
+    for (var i = 0; i < TAB_ORDER.length; i++) {
+      (function (name) {
+        var button = tabButton(name);
+        if (!button) return;
+        button.addEventListener('click', function () {
+          activateTab(name);
+        });
+        button.addEventListener('keydown', onRailKeydown);
+      })(TAB_ORDER[i]);
+    }
+    activateTab(tabFromHash());
+  }
+
+  /* Availability: history.js and editor.js own these panels' hidden state.
+     Mirror it onto the rail buttons and fall back if the active tab vanishes. */
+  function syncAvailability() {
+    var keys = ['history', 'members'];
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      var panel = tabPanel(key);
+      var button = tabButton(key);
+      if (!panel || !button) continue;
+      button.hidden = panel.hidden;
+      if (panel.hidden && currentTab === key) {
+        activateTab(currentTab);
+      }
+    }
+  }
+
+  function initAvailability() {
+    var keys = ['history', 'members'];
+    for (var i = 0; i < keys.length; i++) {
+      (function (key) {
+        var panel = tabPanel(key);
+        if (!panel || !window.MutationObserver) return;
+        var observer = new MutationObserver(function () {
+          syncAvailability();
+        });
+        observer.observe(panel, {
+          attributes: true,
+          attributeFilter: ['hidden']
+        });
+      })(keys[i]);
+    }
+    syncAvailability();
+  }
+
+  /* Unresolved-comment count on the comments rail button. Read-only: it never
+     writes into the DOM owned by comments.js. */
+  function updateCommentsBadge() {
+    var badge = document.getElementById('rail-badge-comments');
+    var list = document.getElementById('comments-list');
+    if (!badge || !list) return;
+    var items = list.querySelectorAll('article.comment');
+    var count = 0;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].getAttribute('data-resolved') !== 'true') count++;
+    }
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
+  }
+
+  function initCommentsBadge() {
+    var list = document.getElementById('comments-list');
+    updateCommentsBadge();
+    if (!list || !window.MutationObserver) return;
+    var observer = new MutationObserver(function () {
+      updateCommentsBadge();
+    });
+    observer.observe(list, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-resolved']
+    });
+  }
+
+  /* Presence count mirrored from the module-owned label. */
+  function initPresenceBadge() {
+    var countEl = document.querySelector('.presence-count');
+    var badge = document.getElementById('rail-badge-presence');
+    if (!countEl || !badge) return;
+
+    function sync() {
+      var text = (countEl.textContent || '').replace(/\s+/g, '');
+      badge.textContent = text || '0';
+    }
+
+    sync();
+    if (!window.MutationObserver) return;
+    var observer = new MutationObserver(sync);
+    observer.observe(countEl, {
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+  }
+
+  function initPresencePopover() {
+    var toggle = document.getElementById('presence-toggle');
+    var popover = document.getElementById('presence-popover');
+    if (!toggle || !popover) return;
+
+    function isOpen() {
+      return !popover.hidden;
+    }
+
+    function openPopover() {
+      popover.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      var first = popover.querySelector(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      if (first) first.focus();
+    }
+
+    function closePopover(returnFocus) {
+      popover.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      if (returnFocus) toggle.focus();
+    }
+
+    toggle.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (isOpen()) closePopover(false);
+      else openPopover();
+    });
+
+    document.addEventListener('click', function (event) {
+      if (!isOpen()) return;
+      var target = event.target;
+      if (popover.contains(target) || toggle.contains(target)) return;
+      closePopover(false);
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && isOpen()) closePopover(true);
+    });
+  }
+
   function init() {
     initPanels();
     initResizer();
+    initTabs();
+    initAvailability();
+    initCommentsBadge();
+    initPresenceBadge();
+    initPresencePopover();
   }
 
   if (document.readyState === 'loading') {

@@ -416,10 +416,102 @@ select {
    -------------------------------------------------------------------------- */
 
 .app-shell {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: row;
+}
+
+/* WO-35 P3: 56px icon rail. It only selects a tab; the single panel beside it
+   renders the content, so nothing nests a scroller inside another scroller. */
+.rail {
+  flex: 0 0 56px;
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 8px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.rail-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.rail-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rail-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.rail-btn[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong, var(--accent));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.rail-icon {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Visually hidden, but still the tooltip/aria text and shown on mobile. */
+.rail-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rail-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+.rail-btn-utility {
+  margin-top: auto;
+}
+
+.rail-icon-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--role-viewer, #475569);
 }
 
 .sidebar {
@@ -429,10 +521,8 @@ select {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  display: block;
+  padding: 0;
   background: var(--surface-subtle);
 }
 
@@ -482,6 +572,31 @@ body.resizing-sidebar {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-xs);
+}
+
+/* WO-35 P3: inside the sidebar a panel is a plain block, not a stacked card.
+   Only the selected tab shows; a module-hidden panel stays hidden because
+   [hidden] wins (and is excluded here as well). */
+.sidebar .panel {
+  display: none;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.sidebar .panel.is-active:not([hidden]) {
+  display: block;
+}
+
+/* One panel scrolls, so lists inside it must not create nested scrollers. */
+.sidebar .comments-list,
+.sidebar .version-list,
+.sidebar .members-list,
+.sidebar .presence-list {
+  max-height: none;
+  overflow: visible;
 }
 
 /* WO-32: panels share one uniform --surface card look. The per-module gradient
@@ -1298,6 +1413,26 @@ body.resizing-sidebar {
    Presence & remote cursors
    -------------------------------------------------------------------------- */
 
+/* WO-35 P3: presence lives in a popover anchored to the rail, floating over
+   the shell instead of stacking a fifth card in the sidebar. */
+.presence-popover {
+  position: absolute;
+  left: calc(56px + var(--space-2));
+  bottom: var(--space-4);
+  z-index: 60;
+  width: 240px;
+  max-height: 60vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.presence-popover .panel {
+  padding: var(--space-3);
+}
+
 .presence-panel .panel-head {
   margin-bottom: var(--space-2);
 }
@@ -1475,26 +1610,9 @@ body.resizing-sidebar {
     overflow: auto;
   }
 
-  .app-shell {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  /* Below 768px the sidebar is full width, so dragging makes no sense. */
+  /* Below 768px the rail sits above the editor, so dragging makes no sense. */
   #sidebar-resizer {
     display: none;
-  }
-
-  .sidebar {
-    width: auto;
-    max-width: 100%;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    align-items: start;
-    overflow: visible;
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid var(--border);
   }
 
   .editor-area {
@@ -1508,6 +1626,47 @@ body.resizing-sidebar {
 
   .doc-current {
     max-width: 50vw;
+  }
+
+  /* WO-35 P3: stack the shell and turn the rail into a horizontal tab strip so
+     the writing canvas keeps its full width instead of being squeezed. */
+  .app-shell {
+    flex-direction: column;
+  }
+
+  .rail {
+    flex: 0 0 auto;
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .rail-tabs {
+    flex-direction: row;
+    flex: 1 1 auto;
+  }
+
+  .rail-btn-utility {
+    margin-top: 0;
+    margin-left: auto;
+  }
+
+  .rail-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    font-size: 11px;
+  }
+
+  .sidebar {
+    width: 100%;
+    max-width: 100%;
+    max-height: 38vh;
+    border-bottom: 1px solid var(--border);
   }
 }
 
@@ -1548,14 +1707,15 @@ body.resizing-sidebar {
     max-width: 88px;
   }
 
-  .sidebar {
-    grid-template-columns: 1fr;
-    padding: var(--space-3);
-    gap: var(--space-2);
-  }
 
-  .editor-area {
-    padding: var(--space-4) var(--space-3) var(--space-5);
+
+  .presence-popover {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 70vh;
   }
 
   .editor {

@@ -291,6 +291,8 @@
     roleEl.textContent = currentRole || '—';
 
     membersPanel.hidden = !(loginKnown && currentRole === ROLE_OWNER);
+    var membersRailButton = document.getElementById('rail-tab-members');
+    if (membersRailButton) membersRailButton.hidden = membersPanel.hidden;
 
     const controlsEnabled = loginKnown;
     docInput.disabled = !controlsEnabled;
