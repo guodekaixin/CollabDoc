@@ -145,10 +145,11 @@ select {
   flex: none;
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2) var(--space-5);
-  padding: 10px var(--space-5);
+  gap: var(--space-4);
+  height: 56px;
+  padding: 0 var(--space-5);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow-xs);
@@ -187,7 +188,7 @@ select {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 220px;
+  flex: 1 1 auto;
   min-width: 0;
   padding-left: var(--space-4);
   border-left: 1px solid var(--border);
@@ -214,40 +215,48 @@ select {
 /* Account area, right side of the bar */
 .account {
   margin-left: auto;
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2);
   min-width: 0;
-  max-width: 100%;
 }
 
-.auth-state {
+.account-menu {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 6px;
-  margin: 0;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
-  max-width: 260px;
-  color: var(--muted);
+}
+
+.account-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
 }
 
-.auth-state-label {
-  letter-spacing: 0.02em;
-}
-
-.auth-state strong {
-  color: var(--text);
+.account-name {
+  min-width: 0;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .auth-message {
-  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -268,39 +277,11 @@ select {
   color: var(--muted);
 }
 
-.auth-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
-  margin: 0;
-  min-width: 0;
-}
-
-.auth-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.auth-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
 .auth-label {
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.03em;
-}
-
-.auth-actions {
-  display: flex;
-  gap: 6px;
 }
 
 /* --------------------------------------------------------------------------
@@ -1532,53 +1513,39 @@ body.resizing-sidebar {
 
 @media (max-width: 640px) {
   .app-header {
-    gap: var(--space-2) var(--space-3);
-    padding: 10px 14px;
-  }
-
-  .doc-summary {
-    flex: 1 1 140px;
-    padding-left: 0;
-    border-left: none;
+    height: 52px;
+    padding: 0 14px;
     gap: var(--space-2);
   }
 
+  .brand h1 {
+    display: none;
+  }
+
+  .doc-summary {
+    flex: 1 1 auto;
+    padding-left: 0;
+    border-left: none;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .doc-summary .field-label {
+    display: none;
+  }
+
   .doc-current {
-    max-width: 58vw;
+    max-width: 46vw;
   }
 
   .account {
-    width: 100%;
-    justify-content: flex-start;
-    gap: 6px var(--space-3);
+    width: auto;
+    margin-left: auto;
+    flex: none;
   }
 
-  .auth-state {
-    max-width: 100%;
-  }
-
-  .auth-form {
-    width: 100%;
-  }
-
-  .auth-fields {
-    width: 100%;
-  }
-
-  .auth-field {
-    flex: 1 1 140px;
-  }
-
-  .auth-field input {
-    width: 100%;
-  }
-
-  .auth-actions {
-    flex: 1 1 auto;
-  }
-
-  .auth-actions .auth-btn {
-    flex: 1 1 auto;
+  .account-name {
+    max-width: 88px;
   }
 
   .sidebar {
@@ -2023,5 +1990,155 @@ body.resizing-sidebar {
 
   .history-diff-body {
     max-height: 240px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Login dialog
+   -------------------------------------------------------------------------- */
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+}
+
+.dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.45);
+}
+
+.dialog-card {
+  position: relative;
+  width: min(420px, 100%);
+  max-height: 76vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  animation: dialog-in 160ms;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--ease), color var(--ease);
+}
+
+.icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.dialog-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.dialog .auth-form,
+.dialog .auth-fields,
+.dialog .auth-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.dialog .auth-field input {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+
+.dialog .auth-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dialog .auth-actions .auth-btn {
+  flex: 1 1 auto;
+  padding: 9px 14px;
+}
+
+body.dialog-open {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-card {
+    animation: none;
+  }
+}
+
+
+/* Login dialog: mobile bottom sheet.
+   Must come AFTER the dialog base rules above; at equal specificity the
+   later rule wins, so putting these inside the earlier 640px block had no
+   effect. */
+@media (max-width: 640px) {
+  .dialog {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .dialog-card {
+    width: 100%;
+    max-height: 82vh;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .dialog .auth-field input {
+    font-size: 16px;
   }
 }

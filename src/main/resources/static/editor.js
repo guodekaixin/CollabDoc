@@ -55,11 +55,17 @@
   const logoutButton = document.getElementById('auth-logout');
   const authUserEl = document.getElementById('auth-user');
   const authMessageEl = document.getElementById('auth-message');
+  const authOpenButton = document.getElementById('auth-open');
+  const accountMenu = document.getElementById('account-menu');
+  const accountAvatarEl = document.getElementById('account-avatar');
+  const authDialog = document.getElementById('auth-dialog');
+  const authDialogClose = document.getElementById('auth-dialog-close');
 
   const docForm = document.getElementById('doc-form');
   const docInput = document.getElementById('doc-input');
   const docOpenButton = document.getElementById('doc-open');
   const docNewButton = document.getElementById('doc-new');
+  const docSummaryEl = document.querySelector('.doc-summary');
   const docCurrentEl = document.getElementById('doc-current');
   const docRoleEl = document.getElementById('doc-role');
   const docMessageEl = document.getElementById('doc-message');
@@ -261,6 +267,10 @@
     const doc = currentDocId;
     const loginKnown = Boolean(authToken);
 
+    // Logged out: the doc summary would only read "未打开 / 未登录" next to
+    // the login button, so hide the whole segment.
+    if (docSummaryEl) docSummaryEl.hidden = !loginKnown;
+
     docCurrentEl.textContent = doc || '未打开';
     docEl.textContent = doc || '—';
 
@@ -303,11 +313,18 @@
 
   function applyAuthState() {
     const loggedIn = Boolean(authToken);
-    authFields.hidden = loggedIn;
-    loginButton.hidden = loggedIn;
-    registerButton.hidden = loggedIn;
+    if (authOpenButton) {
+      authOpenButton.hidden = loggedIn;
+    }
+    if (accountMenu) {
+      accountMenu.hidden = !loggedIn;
+    }
     logoutButton.hidden = !loggedIn;
     authUserEl.textContent = loggedIn ? (authUsername || '已登录') : '未登录';
+    if (accountAvatarEl) {
+      const initial = (authUsername || '').trim().charAt(0).toUpperCase();
+      accountAvatarEl.textContent = initial || '?';
+    }
 
     if (!loggedIn) {
       currentRole = null;
@@ -317,6 +334,122 @@
     }
     updateDocUi();
   }
+
+  // ---- Login dialog -------------------------------------------------------
+
+  const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const DIALOG_INERT_TARGETS = ['.app-header', '.app-shell', '#statusbar', '#status-error'];
+  let authDialogReturnFocus = null;
+
+  /** Focusable nodes inside the dialog card that are actually visible. */
+  function dialogFocusable() {
+    if (!authDialog) {
+      return [];
+    }
+    const card = authDialog.querySelector('.dialog-card');
+    if (!card) {
+      return [];
+    }
+    return Array.prototype.filter.call(
+      card.querySelectorAll(FOCUSABLE_SELECTOR),
+      function (el) {
+        return el.offsetParent !== null;
+      }
+    );
+  }
+
+  function setBackgroundInert(on) {
+    DIALOG_INERT_TARGETS.forEach(function (selector) {
+      const targets = document.querySelectorAll(selector);
+      Array.prototype.forEach.call(targets, function (target) {
+        if (on) {
+          target.setAttribute('aria-hidden', 'true');
+          target.inert = true;
+        } else {
+          target.removeAttribute('aria-hidden');
+          target.inert = false;
+        }
+      });
+    });
+  }
+
+  function openAuthDialog() {
+    if (!authDialog || !authDialog.hidden) {
+      return;
+    }
+    authDialogReturnFocus = document.activeElement;
+    authDialog.hidden = false;
+    document.body.classList.add('dialog-open');
+    setBackgroundInert(true);
+    const focusable = dialogFocusable();
+    if (focusable.length) {
+      focusable[0].focus();
+    }
+  }
+
+  function closeAuthDialog(options) {
+    if (!authDialog || authDialog.hidden) {
+      return;
+    }
+    authDialog.hidden = true;
+    document.body.classList.remove('dialog-open');
+    setBackgroundInert(false);
+    if (!(options && options.restoreFocus === false) &&
+        authDialogReturnFocus &&
+        typeof authDialogReturnFocus.focus === 'function') {
+      authDialogReturnFocus.focus();
+    }
+    authDialogReturnFocus = null;
+  }
+
+  if (authOpenButton) {
+    authOpenButton.addEventListener('click', openAuthDialog);
+  }
+  if (authDialogClose) {
+    authDialogClose.addEventListener('click', function () {
+      if (!authBusy) {
+        closeAuthDialog();
+      }
+    });
+  }
+  if (authDialog) {
+    const authDialogBackdrop = authDialog.querySelector('.dialog-backdrop');
+    if (authDialogBackdrop) {
+      authDialogBackdrop.addEventListener('click', function () {
+        if (!authBusy) {
+          closeAuthDialog();
+        }
+      });
+    }
+  }
+
+  document.addEventListener('keydown', function (event) {
+    if (!authDialog || authDialog.hidden) {
+      return;
+    }
+    if (event.key === 'Escape' || event.key === 'Esc') {
+      if (!authBusy) {
+        closeAuthDialog();
+      }
+      return;
+    }
+    if (event.key !== 'Tab') {
+      return;
+    }
+    const focusable = dialogFocusable();
+    if (!focusable.length) {
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
 
   // ---- URL <-> document ---------------------------------------------------
 
@@ -463,6 +596,7 @@
       applyAuthState();
       setNotice(authMessageEl,
         mode === 'register' ? '注册成功，已登录。' : '登录成功。', 'ok');
+      closeAuthDialog({ restoreFocus: false });
 
       // Login no longer forces ?doc=demo: an explicit ?doc wins, otherwise the
       // user's own (private) document is opened and, if unclaimed, becomes
@@ -509,6 +643,9 @@
     setConnectionState('locked', '请先登录');
     if (message) {
       setNotice(authMessageEl, message, tone || 'error');
+      if ((tone || 'error') === 'error') {
+        openAuthDialog();
+      }
     }
   }
 
@@ -1498,7 +1635,6 @@
 
   const initialDoc = readDocFromUrl() || authUsername;
   if (authToken && initialDoc) {
-    setNotice(authMessageEl, '已恢复登录状态。', 'info');
     enterDoc(initialDoc, { history: 'replace' });
   } else if (authToken) {
     // A token is stored but no document/username can be derived from it.

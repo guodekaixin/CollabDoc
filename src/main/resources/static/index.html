@@ -23,11 +23,25 @@
     </div>
 
     <section class="account" aria-label="账户登录">
-      <p class="auth-state">
-        <span class="auth-state-label">当前用户</span>
-        <strong id="auth-user">未登录</strong>
-        <span id="auth-message" class="auth-message" role="status" aria-live="polite"></span>
-      </p>
+      <button id="auth-open" class="auth-btn auth-btn-primary" type="button" aria-haspopup="dialog">登录</button>
+      <div id="account-menu" class="account-menu" role="group" aria-label="当前账户" hidden>
+        <span id="account-avatar" class="account-avatar" aria-hidden="true">?</span>
+        <strong id="auth-user" class="account-name">未登录</strong>
+        <button id="auth-logout" class="auth-btn auth-btn-ghost" type="button" hidden>退出</button>
+      </div>
+    </section>
+  </header>
+
+  <div id="auth-dialog" class="dialog" hidden>
+    <div class="dialog-backdrop"></div>
+    <div class="dialog-card" role="dialog" aria-modal="true"
+         aria-labelledby="auth-dialog-title">
+      <div class="dialog-head">
+        <h2 id="auth-dialog-title">登录 CollabDoc</h2>
+        <button id="auth-dialog-close" class="icon-btn" type="button"
+                aria-label="关闭登录窗口">×</button>
+      </div>
+      <p class="dialog-desc">登录后默认打开与用户名同名的私有文档；也可以输入文档 ID，打开所有者共享给你的文档。</p>
       <form id="auth-form" class="auth-form" novalidate>
         <div id="auth-fields" class="auth-fields">
           <label class="auth-field" for="auth-username">
@@ -43,14 +57,14 @@
                    placeholder="任意非空密码">
           </label>
         </div>
+        <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
         <div class="auth-actions">
           <button id="auth-login" class="auth-btn auth-btn-primary" type="submit">登录</button>
           <button id="auth-register" class="auth-btn" type="button">注册</button>
-          <button id="auth-logout" class="auth-btn auth-btn-ghost" type="button" hidden>退出</button>
         </div>
       </form>
-    </section>
-  </header>
+    </div>
+  </div>
 
   <div class="app-shell">
     <aside class="sidebar" aria-label="文档与成员">
