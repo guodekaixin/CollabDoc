@@ -18,6 +18,7 @@
       <span class="field-label">当前文档</span>
       <div class="doc-title-row">
         <strong id="doc-current" class="doc-current">未打开</strong>
+        <span id="sync-status" class="sync-status" data-state="idle" hidden>已保存</span>
         <span id="doc-role" class="role-badge" data-role="none">未登录</span>
       </div>
     </div>
@@ -249,16 +250,14 @@
     </section>
   </div>
 
-  <p id="status-error" class="error-banner" role="alert" hidden></p>
-
-  <footer id="statusbar" class="statusbar" data-state="connecting" aria-live="polite">
+  <footer id="statusbar" class="statusbar" data-state="connecting">
     <span class="status-item status-connection-item">
       <span class="dot" aria-hidden="true"></span>
-      <span id="status-connection">连接中…</span>
+      <span id="status-connection" aria-live="polite">连接中…</span>
     </span>
     <span class="status-item">文档 <code id="status-doc">—</code></span>
-    <span class="status-item">角色 <code id="status-role">—</code></span>
-    <span class="status-item">站点 <code id="status-site">c-…</code></span>
+    <span class="status-item status-debug" hidden>角色 <code id="status-role">—</code></span>
+    <span class="status-item status-debug" hidden>站点 <code id="status-site">c-…</code></span>
     <span class="status-item">可见字符 <strong id="status-chars">0</strong></span>
   </footer>
 
@@ -270,6 +269,10 @@
       <button id="restore-confirm" class="doc-btn doc-btn-primary" type="button">恢复</button>
       <button id="restore-cancel" class="comment-action" type="button">取消</button>
     </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false">
+    <p id="status-error" class="error-banner" role="alert" hidden></p>
   </div>
 
   <script src="crdt.js"></script>

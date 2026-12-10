@@ -45,6 +45,7 @@
   const siteEl = document.getElementById('status-site');
   const charsEl = document.getElementById('status-chars');
   const errorEl = document.getElementById('status-error');
+  const syncStatusEl = document.getElementById('sync-status');
 
   const authForm = document.getElementById('auth-form');
   const authFields = document.getElementById('auth-fields');
@@ -182,16 +183,40 @@
 
   // ---- Small UI helpers ---------------------------------------------------
 
+  var toastRegion = document.getElementById('toast-region');
+
+  function showToast(message, tone) {
+    if (!toastRegion || !message) return;
+    var toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.dataset.tone = tone || 'ok';
+    toast.textContent = message;
+    toastRegion.appendChild(toast);
+    while (toastRegion.querySelectorAll('.toast').length > 3) {
+      var oldest = toastRegion.querySelector('.toast');
+      if (oldest) oldest.remove();
+    }
+    window.setTimeout(function () {
+      toast.classList.add('is-leaving');
+      window.setTimeout(function () {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 180);
+    }, 3500);
+  }
+
+  window.CollabDocToast = { show: showToast };
+
   function setNotice(element, message, tone) {
-    if (!element) {
+    if (!element) return;
+    if (tone === 'ok') {
+      showToast(message, 'ok');
+      element.textContent = '';
+      delete element.dataset.tone;
       return;
     }
     element.textContent = message || '';
-    if (tone) {
-      element.dataset.tone = tone;
-    } else {
-      delete element.dataset.tone;
-    }
+    if (tone) element.dataset.tone = tone;
+    else delete element.dataset.tone;
   }
 
   function setAuthBusy(busy) {
@@ -207,6 +232,29 @@
   function setConnectionState(state, label) {
     statusbar.dataset.state = state;
     connectionEl.textContent = label;
+
+    if (syncStatusEl) {
+      if (state === 'online') {
+        syncStatusEl.textContent = '已保存';
+        syncStatusEl.dataset.state = 'idle';
+        syncStatusEl.hidden = false;
+      } else if (state === 'connecting') {
+        syncStatusEl.textContent = '同步中…';
+        syncStatusEl.dataset.state = 'syncing';
+        syncStatusEl.hidden = false;
+      } else if (state === 'offline') {
+        syncStatusEl.textContent = '离线，改动将在重连后同步';
+        syncStatusEl.dataset.state = 'offline';
+        syncStatusEl.hidden = false;
+      } else if (state === 'error') {
+        syncStatusEl.textContent = '同步异常';
+        syncStatusEl.dataset.state = 'error';
+        syncStatusEl.hidden = false;
+      } else {
+        // 'locked' or any unknown state: nothing to report.
+        syncStatusEl.hidden = true;
+      }
+    }
   }
 
   function showError(message) {
@@ -865,8 +913,19 @@
     membersList.textContent = '';
     if (!Array.isArray(members) || members.length === 0) {
       const empty = document.createElement('li');
-      empty.className = 'members-empty';
-      empty.textContent = '暂无成员';
+      empty.className = 'members-empty empty-state';
+      const emptyIcon = document.createElement('span');
+      emptyIcon.className = 'empty-state-icon';
+      emptyIcon.setAttribute('aria-hidden', 'true');
+      const emptyTitle = document.createElement('p');
+      emptyTitle.className = 'empty-state-title';
+      emptyTitle.textContent = '暂无成员';
+      const emptyDesc = document.createElement('p');
+      emptyDesc.className = 'empty-state-desc';
+      emptyDesc.textContent = '在下方输入用户名并选择角色即可授权。';
+      empty.appendChild(emptyIcon);
+      empty.appendChild(emptyTitle);
+      empty.appendChild(emptyDesc);
       membersList.appendChild(empty);
       return;
     }
@@ -977,6 +1036,8 @@
     const token = authToken;
     grantBusy = true;
     grantSubmitButton.disabled = true;
+    grantSubmitButton.setAttribute('aria-busy', 'true');
+    grantSubmitButton.textContent = '授权中…';
     grantUsernameInput.disabled = true;
     grantRoleSelect.disabled = true;
     setNotice(grantMessageEl, '正在授权…', 'info');
@@ -1024,6 +1085,8 @@
     } finally {
       grantBusy = false;
       grantSubmitButton.disabled = false;
+      grantSubmitButton.setAttribute('aria-busy', 'false');
+      grantSubmitButton.textContent = '授权';
       grantUsernameInput.disabled = false;
       grantRoleSelect.disabled = false;
     }
@@ -1580,6 +1643,17 @@
   }
 
   // ---- Boot ---------------------------------------------------------------
+
+  // P4: site id and raw role are diagnostic only.
+  try {
+    var debugMode = new URLSearchParams(window.location.search).get('debug') === '1';
+    if (debugMode) {
+      var debugItems = document.querySelectorAll('#statusbar .status-debug');
+      for (var di = 0; di < debugItems.length; di++) {
+        debugItems[di].hidden = false;
+      }
+    }
+  } catch (err) { /* ignore: status bar simply stays tidy */ }
 
   editor.addEventListener('input', handleInput);
   editor.addEventListener('paste', handlePaste);

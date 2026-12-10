@@ -165,6 +165,12 @@
   // ---- Small UI helpers ---------------------------------------------------
 
   function notify(message, tone) {
+    if (tone === 'ok' && window.CollabDocToast) {
+      window.CollabDocToast.show(message, 'ok');
+      messageEl.textContent = '';
+      delete messageEl.dataset.tone;
+      return;
+    }
     messageEl.textContent = message || '';
     if (tone) {
       messageEl.dataset.tone = tone;
@@ -195,12 +201,30 @@
       pad2(date.getDate()) + ' ' + hhmm;
   }
 
-  function emptyList(message) {
+  function emptyList(message, kind) {
     listEl.textContent = '';
-    var item = document.createElement('li');
-    item.className = 'version-empty';
-    item.textContent = message;
-    listEl.appendChild(item);
+    if (kind !== 'empty') {
+      var item = document.createElement('li');
+      item.className = 'version-empty';
+      item.textContent = message;
+      listEl.appendChild(item);
+      return;
+    }
+    var box = document.createElement('li');
+    box.className = 'version-empty empty-state';
+    var icon = document.createElement('span');
+    icon.className = 'empty-state-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    var title = document.createElement('p');
+    title.className = 'empty-state-title';
+    title.textContent = '暂无版本';
+    var desc = document.createElement('p');
+    desc.className = 'empty-state-desc';
+    desc.textContent = '点击上方按钮保存当前内容为一个版本。';
+    box.appendChild(icon);
+    box.appendChild(title);
+    box.appendChild(desc);
+    listEl.appendChild(box);
   }
 
   function isVersion(value) {
@@ -278,7 +302,7 @@
       return;
     }
     if (!versions.length) {
-      emptyList('暂无版本，点击上方按钮保存当前版本。');
+      emptyList('暂无版本', 'empty');
       return;
     }
 
@@ -630,12 +654,16 @@
     }
 
     creating = true;
+    createButton.setAttribute('aria-busy', 'true');
+    createButton.textContent = '保存中…';
     updatePermissions();
     notify('', '');
 
     var label = labelInput.value.trim();
     request('POST', '', { label: label || null }).then(function (result) {
       creating = false;
+      createButton.setAttribute('aria-busy', 'false');
+      createButton.textContent = '保存当前版本';
       updatePermissions();
       if (!result.ok) {
         notify(describeFailure(result), 'error');
@@ -767,6 +795,8 @@
     selectedVersionNo = null;
     diffOpen = false;
     creating = false;
+    createButton.setAttribute('aria-busy', 'false');
+    createButton.textContent = '保存当前版本';
     restoring = false;
     deletingVersionNo = null;
     loadSeq += 1;

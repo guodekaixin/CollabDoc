@@ -188,6 +188,12 @@
 
   function notify(message, tone) {
     clearNoticeTimer();
+    if (tone === 'ok' && window.CollabDocToast) {
+      window.CollabDocToast.show(message, 'ok');
+      messageEl.textContent = '';
+      delete messageEl.dataset.tone;
+      return;
+    }
     messageEl.textContent = message || '';
     if (tone) {
       messageEl.dataset.tone = tone;
@@ -277,12 +283,36 @@
       pad2(date.getDate()) + ' ' + hhmm;
   }
 
-  function emptyState(message) {
+  function emptyState(message, kind) {
     listEl.textContent = '';
-    var line = document.createElement('p');
-    line.className = 'comments-empty';
-    line.textContent = message;
-    listEl.appendChild(line);
+    if (kind !== 'empty') {
+      var line = document.createElement('p');
+      line.className = 'comments-empty';
+      line.textContent = message;
+      listEl.appendChild(line);
+      return;
+    }
+    var box = document.createElement('div');
+    box.className = 'comments-empty empty-state';
+    var icon = document.createElement('span');
+    icon.className = 'empty-state-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    var title = document.createElement('p');
+    title.className = 'empty-state-title';
+    title.textContent = message;
+    var desc = document.createElement('p');
+    desc.className = 'empty-state-desc';
+    desc.textContent = emptyDescription(message);
+    box.appendChild(icon);
+    box.appendChild(title);
+    box.appendChild(desc);
+    listEl.appendChild(box);
+  }
+
+  function emptyDescription(message) {
+    if (message === '暂无未解决的评论') return '所有评论都已解决。';
+    if (message === '暂无已解决的评论') return '解决一条评论后会出现在这里。';
+    return '把光标放在正文里，就能为那段文字添加第一条评论。';
   }
 
   // ---- Filtering / thread building ---------------------------------------
@@ -635,13 +665,13 @@
     if (!visibleRoots.length) {
       var mode = filterMode();
       if (!comments.length) {
-        emptyState('暂无评论');
+        emptyState('暂无评论', 'empty');
       } else if (mode === 'open') {
-        emptyState('暂无未解决的评论');
+        emptyState('暂无未解决的评论', 'empty');
       } else if (mode === 'resolved') {
-        emptyState('暂无已解决的评论');
+        emptyState('暂无已解决的评论', 'empty');
       } else {
-        emptyState('暂无评论');
+        emptyState('暂无评论', 'empty');
       }
       return;
     }
@@ -1034,6 +1064,8 @@
 
     busy = true;
     submitButton.disabled = true;
+    submitButton.setAttribute('aria-busy', 'true');
+    submitButton.textContent = '添加中…';
     notify('', '');
 
     request('POST', '', {
@@ -1043,6 +1075,8 @@
     }).then(function (result) {
       busy = false;
       submitButton.disabled = !canReply();
+      submitButton.setAttribute('aria-busy', 'false');
+      submitButton.textContent = '添加评论';
       if (!result.ok) {
         notify(describeFailure(result, '添加评论'), 'error');
         return;
