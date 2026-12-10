@@ -4,7 +4,27 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ffffff">
   <title>CollabDoc · 实时协同编辑器</title>
+  <script>
+    /* Runs before the stylesheet so the first paint is already themed: a
+       stored preference wins, "system" (the default) follows the OS. The key
+       and the resolution rule are mirrored in layout.js, which owns the
+       switcher; keep the two in sync. */
+    (function () {
+      var KEY = 'collabdoc.theme';
+      var mode = 'system';
+      try {
+        var stored = window.localStorage.getItem(KEY);
+        if (stored === 'light' || stored === 'dark') mode = stored;
+      } catch (err) {
+        /* storage disabled: fall back to the system preference */
+      }
+      var dark = mode === 'dark' || (mode === 'system' && window.matchMedia &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -55,7 +75,7 @@
             <span class="auth-label">密码</span>
             <input id="auth-password" name="password" type="password"
                    autocomplete="current-password" maxlength="128" required
-                   placeholder="任意非空密码">
+                   placeholder="请输入密码">
           </label>
         </div>
         <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
@@ -101,6 +121,11 @@
               title="在线成员" aria-label="在线成员">
         <span class="rail-icon rail-icon-dot" aria-hidden="true"></span>
         <span id="rail-badge-presence" class="rail-badge">0</span>
+      </button>
+      <button id="theme-toggle" class="rail-btn rail-btn-utility" type="button"
+              aria-expanded="false" aria-controls="theme-popover"
+              title="主题" aria-label="主题">
+        <span class="rail-icon rail-icon-theme" aria-hidden="true">◐</span>
       </button>
     </nav>
 
@@ -249,6 +274,19 @@
         <li class="presence-empty">暂无其他人在线</li>
       </ul>
     </section>
+  </div>
+
+  <div id="theme-popover" class="presence-popover theme-popover" hidden role="dialog"
+       aria-label="主题">
+    <div class="popover-head">主题</div>
+    <div class="theme-options" role="group" aria-label="主题模式">
+      <button type="button" class="theme-option" data-theme-value="system"
+              aria-checked="true">跟随系统</button>
+      <button type="button" class="theme-option" data-theme-value="light"
+              aria-checked="false">浅色</button>
+      <button type="button" class="theme-option" data-theme-value="dark"
+              aria-checked="false">深色</button>
+    </div>
   </div>
 
   <footer id="statusbar" class="statusbar" data-state="connecting">

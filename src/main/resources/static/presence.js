@@ -34,10 +34,22 @@
   // ---- Colours ------------------------------------------------------------
 
   // Small fixed palette; a stable hash keeps each username on one colour.
-  var PALETTE = [
+  // Dark mode gets a brighter step of the same hues: the light values sit too
+  // close to #0b1220 to read as carets and member dots.
+  var PALETTE_LIGHT = [
     '#4f46e5', '#0891b2', '#059669', '#d97706',
     '#dc2626', '#7c3aed', '#db2777', '#2563eb'
   ];
+  var PALETTE_DARK = [
+    '#818cf8', '#22d3ee', '#34d399', '#fbbf24',
+    '#f87171', '#a78bfa', '#f472b6', '#60a5fa'
+  ];
+
+  function currentPalette() {
+    return document.documentElement.getAttribute('data-theme') === 'dark'
+      ? PALETTE_DARK
+      : PALETTE_LIGHT;
+  }
 
   function colorFor(username) {
     var hash = 0;
@@ -45,7 +57,8 @@
     for (var i = 0; i < text.length; i += 1) {
       hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
     }
-    return PALETTE[hash % PALETTE.length];
+    var palette = currentPalette();
+    return palette[hash % palette.length];
   }
 
   function initialOf(username) {
@@ -393,4 +406,11 @@
   // editor.js has already booted; seed from the bridge instead of waiting for
   // the next state event (the first one fired before this listener existed).
   applyState(null);
+
+  // Theme flips (layout.js) change the caret and member-dot colours; repaint
+  // both views with the palette that now applies.
+  document.addEventListener('collabdoc:theme', function () {
+    renderPresence();
+    renderCursors();
+  });
 })();

@@ -6,6 +6,10 @@
   var STORAGE_PREFIX = 'collabdoc';
   var COLLAPSED_KEY = STORAGE_PREFIX + '.collapsed-panels';
   var WIDTH_KEY = STORAGE_PREFIX + '.sidebar-width';
+  /* Mirrored by the inline head script in index.html (it has to run before the
+     stylesheet, so it cannot import this). Change both or the first paint and
+     the switcher disagree. */
+  var THEME_KEY = STORAGE_PREFIX + '.theme';
 
   var DEFAULT_WIDTH = 380;
   var MIN_WIDTH = 240;
@@ -474,7 +478,120 @@
     });
   }
 
+  /* ------------------------------------------------------------------------
+     Theme
+     The head script in index.html applies the stored preference before the
+     first paint; this module owns everything after that: the switcher, keeping
+     "follow the system" live, and telling the rest of the app (presence.js
+     needs a brighter caret palette) that the theme changed.
+     ------------------------------------------------------------------------ */
+
+  var THEME_MODES = ['system', 'light', 'dark'];
+  var themeMedia = window.matchMedia
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null;
+
+  function readThemeMode() {
+    var raw = readStorage(THEME_KEY);
+    return THEME_MODES.indexOf(raw) >= 0 ? raw : 'system';
+  }
+
+  function resolveTheme(mode) {
+    if (mode === 'light' || mode === 'dark') return mode;
+    return themeMedia && themeMedia.matches ? 'dark' : 'light';
+  }
+
+  function applyTheme(mode) {
+    var theme = resolveTheme(mode);
+    docEl.setAttribute('data-theme', theme);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#0b1220' : '#ffffff');
+    }
+    document.dispatchEvent(
+      new CustomEvent(STORAGE_PREFIX + ':theme', { detail: { theme: theme } })
+    );
+    return theme;
+  }
+
+  function markThemeOptions(options, mode) {
+    for (var i = 0; i < options.length; i += 1) {
+      var value = options[i].getAttribute('data-theme-value');
+      options[i].setAttribute('aria-checked', value === mode ? 'true' : 'false');
+    }
+  }
+
+  function initTheme() {
+    applyTheme(readThemeMode());
+
+    /* Only "follow the system" reacts to the OS flipping; an explicit choice
+       must survive the OS going dark at sunset. */
+    function onSystemChange() {
+      if (readThemeMode() === 'system') applyTheme('system');
+    }
+
+    if (themeMedia) {
+      if (themeMedia.addEventListener) {
+        themeMedia.addEventListener('change', onSystemChange);
+      } else if (themeMedia.addListener) {
+        themeMedia.addListener(onSystemChange);
+      }
+    }
+
+    var toggle = document.getElementById('theme-toggle');
+    var popover = document.getElementById('theme-popover');
+    if (!toggle || !popover) return;
+    var options = popover.querySelectorAll('.theme-option');
+
+    function isOpen() {
+      return !popover.hidden;
+    }
+
+    function openPopover() {
+      markThemeOptions(options, readThemeMode());
+      popover.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      var checked = popover.querySelector('[aria-checked="true"]');
+      if (checked) checked.focus();
+    }
+
+    function closePopover(returnFocus) {
+      popover.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      if (returnFocus) toggle.focus();
+    }
+
+    toggle.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (isOpen()) closePopover(false);
+      else openPopover();
+    });
+
+    for (var i = 0; i < options.length; i += 1) {
+      options[i].addEventListener('click', function () {
+        var mode = this.getAttribute('data-theme-value');
+        if (THEME_MODES.indexOf(mode) < 0) return;
+        writeStorage(THEME_KEY, mode);
+        applyTheme(mode);
+        markThemeOptions(options, mode);
+        closePopover(true);
+      });
+    }
+
+    document.addEventListener('click', function (event) {
+      if (!isOpen()) return;
+      var target = event.target;
+      if (popover.contains(target) || toggle.contains(target)) return;
+      closePopover(false);
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && isOpen()) closePopover(true);
+    });
+  }
+
   function init() {
+    initTheme();
     initPanels();
     initResizer();
     initTabs();
