@@ -217,7 +217,7 @@
     icon.setAttribute('aria-hidden', 'true');
     var title = document.createElement('p');
     title.className = 'empty-state-title';
-    title.textContent = '暂无版本';
+    title.textContent = '暂无版本记录';
     var desc = document.createElement('p');
     desc.className = 'empty-state-desc';
     desc.textContent = '点击上方按钮保存当前内容为一个版本。';
@@ -265,17 +265,71 @@
     }
   }
 
+  // P8: the confirm modal is a real dialog for keyboard users - the page behind
+  // it goes inert, Tab cycles inside, and closing hands focus back.
+  var restoreReturnFocus = null;
+
+  function restoreBackgroundNodes() {
+    return [document.querySelector('.app-shell'), document.querySelector('.app-header')];
+  }
+
+  function setRestoreBackgroundInert(on) {
+    restoreBackgroundNodes().forEach(function (node) {
+      if (node) node.inert = on;
+    });
+  }
+
+  function restoreFocusables() {
+    var nodes = restoreConfirmArea.querySelectorAll(
+      'button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    return Array.prototype.filter.call(nodes, function (node) {
+      return !node.disabled && node.offsetParent !== null;
+    });
+  }
+
   function showRestoreConfirm() {
+    restoreReturnFocus = document.activeElement;
     restoreConfirmArea.hidden = false;
     if (restoreBackdrop) {
       restoreBackdrop.hidden = false;
     }
+    setRestoreBackgroundInert(true);
   }
 
   function hideRestoreConfirm() {
+    var wasOpen = !restoreConfirmArea.hidden;
     restoreConfirmArea.hidden = true;
     if (restoreBackdrop) {
       restoreBackdrop.hidden = true;
+    }
+    setRestoreBackgroundInert(false);
+    var target = restoreReturnFocus;
+    restoreReturnFocus = null;
+    if (wasOpen && target && target.focus && document.contains(target)) {
+      target.focus();
+    }
+  }
+
+  function onRestoreKeydown(event) {
+    if (restoreConfirmArea.hidden) return;
+    if (event.key === 'Escape' || event.key === 'Esc') {
+      hideRestoreConfirm();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    var items = restoreFocusables();
+    if (!items.length) return;
+    var first = items[0];
+    var last = items[items.length - 1];
+    if (event.shiftKey) {
+      if (document.activeElement === first || !restoreConfirmArea.contains(document.activeElement)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last ||
+        !restoreConfirmArea.contains(document.activeElement)) {
+      event.preventDefault();
+      first.focus();
     }
   }
 
@@ -302,7 +356,7 @@
       return;
     }
     if (!versions.length) {
-      emptyList('暂无版本', 'empty');
+      emptyList('暂无版本记录', 'empty');
       return;
     }
 
@@ -714,13 +768,8 @@
     });
   }
 
-  // Escape closes the modal while it is open.
-  document.addEventListener('keydown', function (event) {
-    if ((event.key === 'Escape' || event.key === 'Esc') &&
-        !restoreConfirmArea.hidden) {
-      hideRestoreConfirm();
-    }
-  });
+  // Escape closes the modal while it is open; Tab stays inside it.
+  document.addEventListener('keydown', onRestoreKeydown);
 
   restoreConfirm.addEventListener('click', function () {
     if (selectedVersionNo === null || restoring) {

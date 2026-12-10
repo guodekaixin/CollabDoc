@@ -28,9 +28,60 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false" width="0" height="0"
+       fill="none" stroke="currentColor" stroke-width="1.75"
+       stroke-linecap="round" stroke-linejoin="round">
+    <symbol id="i-brand" viewBox="0 0 24 24">
+      <path d="M6.5 3.5h7l4 4V13"/>
+      <path d="M13.5 3.5V7.5H17.5"/>
+      <path d="M6.5 3.5A1.5 1.5 0 0 0 5 5v14a1.5 1.5 0 0 0 1.5 1.5H12"/>
+      <circle cx="16.6" cy="17.4" r="1.9" fill="currentColor" stroke="none"/>
+      <circle cx="20.2" cy="14.2" r="1.3" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24">
+      <path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 7 19V5a1.5 1.5 0 0 1 0-1.5Z"/>
+      <path d="M14 3.5V8h4"/>
+      <path d="M9.5 12.5h5M9.5 16h3.5"/>
+    </symbol>
+    <symbol id="i-comment" viewBox="0 0 24 24">
+      <path d="M20 14.5a2 2 0 0 1-2 2h-8L5 20.5v-4H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z"/>
+    </symbol>
+    <symbol id="i-history" viewBox="0 0 24 24">
+      <path d="M3.6 12a8.4 8.4 0 1 0 2.6-6.1"/>
+      <path d="M3.6 4.6V9H8"/>
+      <path d="M12 8.2v4.2l2.9 1.7"/>
+    </symbol>
+    <symbol id="i-users" viewBox="0 0 24 24">
+      <circle cx="9.2" cy="8" r="3.2"/>
+      <path d="M3.6 19.4c0-3 2.5-5 5.6-5s5.6 2 5.6 5"/>
+      <path d="M16.4 5.3a3 3 0 0 1 0 5.6"/>
+      <path d="M17.6 14.8c1.9.6 3.1 2.4 3.1 4.6"/>
+    </symbol>
+    <symbol id="i-theme" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8"/>
+      <path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24">
+      <path d="M6 9.5 12 15l6-5.5"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="M5 12.5 10 17.5 19 7"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 5.5v13M5.5 12h13"/>
+    </symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24">
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2"/>
+      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>
+    </symbol>
+  </svg>
+
   <header class="app-header">
     <div class="brand">
-      <span class="logo" aria-hidden="true">◆</span>
+      <span class="logo" aria-hidden="true"><svg class="icon icon-badge" focusable="false"><use href="#i-brand"></use></svg></span>
       <h1>CollabDoc</h1>
     </div>
 
@@ -78,7 +129,7 @@
       <div class="dialog-head">
         <h2 id="auth-dialog-title">登录 CollabDoc</h2>
         <button id="auth-dialog-close" class="icon-btn" type="button"
-                aria-label="关闭登录窗口">×</button>
+                aria-label="关闭登录窗口"><svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
       </div>
       <p class="dialog-desc">登录后默认打开与用户名同名的私有文档；也可以输入文档 ID，打开所有者共享给你的文档。</p>
       <form id="auth-form" class="auth-form" novalidate>
@@ -111,26 +162,26 @@
         <button id="rail-tab-docs" class="rail-btn" type="button" role="tab"
                 aria-selected="true" aria-controls="doc-panel"
                 data-tab="docs" title="文档" aria-label="文档">
-          <span class="rail-icon" aria-hidden="true">D</span>
+          <svg class="rail-icon" aria-hidden="true" focusable="false"><use href="#i-doc"></use></svg>
           <span class="rail-label">文档</span>
         </button>
         <button id="rail-tab-comments" class="rail-btn" type="button" role="tab"
                 aria-selected="false" aria-controls="comments-panel"
                 data-tab="comments" title="评论" aria-label="评论">
-          <span class="rail-icon" aria-hidden="true">C</span>
+          <svg class="rail-icon" aria-hidden="true" focusable="false"><use href="#i-comment"></use></svg>
           <span class="rail-label">评论</span>
           <span id="rail-badge-comments" class="rail-badge" hidden>0</span>
         </button>
         <button id="rail-tab-history" class="rail-btn" type="button" role="tab"
                 aria-selected="false" aria-controls="history-panel"
                 data-tab="history" title="版本历史" aria-label="版本历史">
-          <span class="rail-icon" aria-hidden="true">H</span>
+          <svg class="rail-icon" aria-hidden="true" focusable="false"><use href="#i-history"></use></svg>
           <span class="rail-label">历史</span>
         </button>
         <button id="rail-tab-members" class="rail-btn" type="button" role="tab"
                 aria-selected="false" aria-controls="members-panel"
                 data-tab="members" title="成员与授权" aria-label="成员与授权" hidden>
-          <span class="rail-icon" aria-hidden="true">M</span>
+          <svg class="rail-icon" aria-hidden="true" focusable="false"><use href="#i-users"></use></svg>
           <span class="rail-label">成员</span>
         </button>
       </div>
@@ -143,19 +194,19 @@
       <button id="theme-toggle" class="rail-btn rail-btn-utility" type="button"
               aria-expanded="false" aria-controls="theme-popover"
               title="主题" aria-label="主题">
-        <span class="rail-icon rail-icon-theme" aria-hidden="true">◐</span>
+        <svg class="rail-icon rail-icon-theme" aria-hidden="true" focusable="false"><use href="#i-theme"></use></svg>
       </button>
     </nav>
 
     <aside class="sidebar" aria-label="文档与成员">
       <div class="sheet-handle" aria-hidden="true"></div>
-      <button id="sheet-close" class="sheet-close" type="button" aria-label="关闭面板">×</button>
+      <button id="sheet-close" class="sheet-close" type="button" aria-label="关闭面板"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
       <section id="doc-panel" class="panel doc-panel is-active" role="tabpanel"
                aria-labelledby="rail-tab-docs" aria-label="文档选择">
         <div class="panel-head">
-          <h2>文档</h2>
+          <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-doc"></use></svg>文档</h2>
           <span class="panel-sub">切换或新建</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
         </div>
 
         <form id="doc-form" class="doc-form" novalidate>
@@ -181,16 +232,16 @@
       <section id="comments-panel" class="comments-panel panel" role="tabpanel"
                aria-labelledby="rail-tab-comments" aria-label="评论">
         <div class="panel-head">
-          <h2>评论</h2>
+          <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-comment"></use></svg>评论</h2>
           <select id="comments-filter" class="comments-filter" aria-label="评论筛选">
             <option value="open">未解决</option>
             <option value="all" selected>全部</option>
             <option value="resolved">已解决</option>
           </select>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
         </div>
 
-        <p id="comment-anchor-hint" class="comment-anchor-hint">请先在文中放置光标</p>
+        <p id="comment-anchor-hint" class="comment-anchor-hint">在正文中放置光标后即可评论</p>
 
         <div id="comments-list" class="comments-list" aria-live="polite">
           <p class="comments-empty">请先登录并打开文档后查看评论。</p>
@@ -214,9 +265,9 @@
       <section id="history-panel" class="history-panel panel" role="tabpanel"
                aria-labelledby="rail-tab-history" aria-label="版本历史" hidden>
         <div class="panel-head">
-          <h2>版本历史</h2>
+          <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-history"></use></svg>版本历史</h2>
           <span id="history-count" class="panel-sub">0</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
         </div>
 
         <form id="version-form" class="version-form" novalidate>
@@ -236,7 +287,8 @@
           <div class="history-diff-head">
             <strong id="history-diff-title">版本对比</strong>
             <select id="history-to" class="history-diff-select" aria-label="对比目标版本"></select>
-            <button id="history-diff-close" class="comment-action" type="button">关闭</button>
+            <button id="history-diff-close" class="comment-action comment-action-icon" type="button"
+                    aria-label="关闭" title="关闭"><svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
           </div>
           <div id="history-diff-body" class="history-diff-body"></div>
           <button id="version-restore" class="doc-btn" type="button">恢复到此版本</button>
@@ -246,9 +298,9 @@
       <section id="members-panel" class="members-panel panel" role="tabpanel"
                aria-labelledby="rail-tab-members" aria-label="成员与授权" hidden>
         <div class="panel-head">
-          <h2>成员与授权</h2>
+          <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-users"></use></svg>成员与授权</h2>
           <span class="panel-sub">仅 OWNER 可见</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
         </div>
         <ul id="members-list" class="members-list">
           <li class="members-empty">加载中…</li>
@@ -262,8 +314,8 @@
           <label class="grant-field" for="grant-role">
             <span class="field-label">角色</span>
             <select id="grant-role">
-              <option value="EDITOR">EDITOR（可编辑）</option>
-              <option value="VIEWER">VIEWER（只读）</option>
+              <option value="EDITOR">可编辑</option>
+              <option value="VIEWER">只读</option>
             </select>
           </label>
           <button id="grant-submit" class="doc-btn doc-btn-primary" type="submit">授权</button>
@@ -272,7 +324,9 @@
       </section>
     </aside>
 
-    <div id="sidebar-resizer" role="separator" aria-orientation="vertical" title="拖拽调整宽度，双击恢复默认"></div>
+    <div id="sidebar-resizer" role="separator" aria-orientation="vertical" tabindex="0"
+       aria-label="调整侧栏宽度" aria-valuemin="280" aria-valuemax="560" aria-valuenow="380"
+       title="拖拽调整宽度，双击恢复默认；聚焦后可用左右方向键调整"></div>
 
     <main class="editor-area">
       <div id="editor" class="editor" contenteditable="false" role="textbox" aria-multiline="true" aria-label="协同编辑区" spellcheck="false"></div>
@@ -286,12 +340,12 @@
        aria-label="在线成员">
     <section id="presence-panel" class="presence-panel panel" aria-label="在线成员">
       <div class="panel-head">
-        <h2>在线</h2>
+        <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-users"></use></svg>在线</h2>
         <span class="presence-count panel-sub">0</span>
-        <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开">-</button>
+        <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
       </div>
       <ul id="presence-list" class="presence-list">
-        <li class="presence-empty">暂无其他人在线</li>
+        <li class="presence-empty">只有你一个人在线</li>
       </ul>
     </section>
   </div>

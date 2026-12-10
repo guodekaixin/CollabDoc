@@ -252,7 +252,7 @@
     } else if (currentRole === 'VIEWER') {
       anchorHintEl.textContent = '只读权限，可查看评论';
     } else {
-      anchorHintEl.textContent = '请先在文中放置光标';
+      anchorHintEl.textContent = '在正文中放置光标后即可评论';
     }
   }
 
@@ -662,6 +662,22 @@
     head.insertBefore(title, time);
     article.appendChild(head);
 
+    // P8: the row itself is focusable so the anchor can be reached from the
+    // keyboard.  role="group" (not "button") because the row contains real
+    // buttons - a button role here would nest interactive controls.
+    article.tabIndex = 0;
+    article.setAttribute('role', 'group');
+    article.setAttribute(
+      'aria-label', '评论 #' + sequence + '：' + (preview || '原文已删除'));
+    article.addEventListener('keydown', function (event) {
+      if (event.target !== article) return;
+      if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') {
+        return;
+      }
+      event.preventDefault();
+      focusCommentAnchor(comment);
+    });
+
     // WO-30: body reads "<author>：<content>" so the author stays visible
     // on the card while the title above remains the anchor-location label.
     var body = document.createElement('p');
@@ -695,7 +711,7 @@
         comment.resolved === true ? '取消解决' : '解决',
         function () {
           resolveComment(comment);
-        }));
+        }, 'resolve'));
       actions.appendChild(actionButton('删除', function () {
         deleteComment(comment);
       }, 'danger'));
@@ -749,13 +765,13 @@
     if (!visibleRoots.length) {
       var mode = filterMode();
       if (!comments.length) {
-        emptyState('暂无评论', 'empty');
+        emptyState('还没有评论', 'empty');
       } else if (mode === 'open') {
-        emptyState('暂无未解决的评论', 'empty');
+        emptyState('还没有未解决的评论', 'empty');
       } else if (mode === 'resolved') {
-        emptyState('暂无已解决的评论', 'empty');
+        emptyState('还没有已解决的评论', 'empty');
       } else {
-        emptyState('暂无评论', 'empty');
+        emptyState('还没有评论', 'empty');
       }
       return;
     }

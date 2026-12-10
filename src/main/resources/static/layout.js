@@ -73,7 +73,7 @@
     panel.classList.toggle('collapsed', collapsed);
     var button = toggleButtonOf(panel);
     if (!button) return;
-    button.textContent = collapsed ? '+' : '-';
+    button.classList.toggle('is-collapsed', collapsed);
     button.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   }
 
@@ -134,6 +134,48 @@
 
   function applyWidth(px) {
     docEl.style.setProperty('--sidebar-width', px + 'px');
+    syncResizerAria(px);
+  }
+
+  /* The drag handle is a role="separator": expose the width it controls so a
+     keyboard or screen-reader user knows the current value and the bounds. */
+  function syncResizerAria(px) {
+    var resizer = document.getElementById('sidebar-resizer');
+    if (!resizer) return;
+    var max = Math.min(MAX_WIDTH, Math.floor(viewportWidth() * MAX_VIEWPORT_SHARE));
+    resizer.setAttribute('aria-valuemin', String(MIN_WIDTH));
+    resizer.setAttribute('aria-valuemax', String(max));
+    resizer.setAttribute('aria-valuenow', String(Math.round(px)));
+  }
+
+  function nudgeWidth(step) {
+    if (!canResize()) return;
+    var current = lastWidth;
+    if (!current) {
+      var saved = savedWidth();
+      current = saved === null ? DEFAULT_WIDTH : saved;
+    }
+    lastWidth = clampWidth(current + step);
+    applyWidth(lastWidth);
+    writeStorage(WIDTH_KEY, String(lastWidth));
+  }
+
+  function onResizerKeydown(event) {
+    if (!canResize()) return;
+    var step = event.shiftKey ? 64 : 16;
+    var key = event.key;
+    if (key === 'ArrowLeft' || key === 'Left') {
+      nudgeWidth(-step);
+    } else if (key === 'ArrowRight' || key === 'Right') {
+      nudgeWidth(step);
+    } else if (key === 'Home') {
+      nudgeWidth(-100000);
+    } else if (key === 'End') {
+      nudgeWidth(100000);
+    } else {
+      return;
+    }
+    event.preventDefault();
   }
 
   function savedWidth() {
@@ -223,6 +265,7 @@
     resizer.addEventListener('pointerdown', startDrag);
     resizer.addEventListener('mousedown', startDrag);
     resizer.addEventListener('dblclick', resetWidth);
+    resizer.addEventListener('keydown', onResizerKeydown);
 
     window.addEventListener('pointermove', moveDrag);
     window.addEventListener('mousemove', moveDrag);
@@ -231,6 +274,13 @@
     window.addEventListener('resize', onViewportResize);
 
     restoreWidth();
+    var current = lastWidth;
+    if (!current) {
+      var declared = parseFloat(
+        window.getComputedStyle(docEl).getPropertyValue('--sidebar-width'));
+      current = isFinite(declared) ? declared : DEFAULT_WIDTH;
+    }
+    syncResizerAria(current);
   }
 
   /* ------------------------------------------------------------------------

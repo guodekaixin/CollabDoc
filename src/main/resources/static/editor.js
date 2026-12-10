@@ -27,6 +27,11 @@
 
   const RECONNECT_DELAY_MS = 2000;
   const NULL_CHAR = '\u0000';
+  const ROLE_LABELS = {
+    OWNER: '所有者',
+    EDITOR: '可编辑',
+    VIEWER: '只读'
+  };
   const ROLE_OWNER = 'OWNER';
   const ROLE_EDITOR = 'EDITOR';
   const ROLE_VIEWER = 'VIEWER';
@@ -328,14 +333,20 @@
     } else if (!doc) {
       roleLabel = '未打开';
     } else if (currentRole) {
-      roleLabel = currentRole;
+      roleLabel = ROLE_LABELS[currentRole] || currentRole;
     } else if (accessDenied) {
-      roleLabel = '无权限';
+      roleLabel = '无权访问此文档';
     } else {
-      roleLabel = '校验中';
+      roleLabel = '正在校验权限';
     }
     docRoleEl.textContent = roleLabel;
     docRoleEl.dataset.role = currentRole || 'none';
+    // The enum stays available on hover and in ?debug=1, the badge speaks Chinese.
+    if (currentRole) {
+      docRoleEl.title = currentRole;
+    } else {
+      docRoleEl.removeAttribute('title');
+    }
     roleEl.textContent = currentRole || '—';
 
     membersPanel.hidden = !(loginKnown && currentRole === ROLE_OWNER);
@@ -380,7 +391,7 @@
       currentRole = null;
       currentDocId = currentDocId || '';
       lockEditor('locked');
-      setConnectionState('locked', '请先登录');
+      setConnectionState('locked', '未登录');
     }
     updateDocUi();
   }
@@ -690,7 +701,7 @@
     membersPanel.hidden = true;
     applyAuthState();
     lockEditor('locked');
-    setConnectionState('locked', '请先登录');
+    setConnectionState('locked', '未登录');
     if (message) {
       setNotice(authMessageEl, message, tone || 'error');
       if ((tone || 'error') === 'error') {
@@ -745,7 +756,7 @@
     lockEditor(authToken ? 'checking' : 'locked');
 
     if (!authToken) {
-      setConnectionState('locked', '请先登录');
+      setConnectionState('locked', '未登录');
       return;
     }
 
@@ -815,7 +826,7 @@
       updateDocUi();
       applyEditorPermission();
       setNotice(docMessageEl,
-        '已打开文档 “' + doc + '”（' + role + (role === ROLE_VIEWER ? '，只读' : '') + '）。',
+        '已打开文档 “' + doc + '”（' + (ROLE_LABELS[role] || role) + '）。',
         'ok');
       if (role === ROLE_OWNER) {
         void loadMembers(epoch);
@@ -836,7 +847,7 @@
     accessDenied = false;
     updateDocUi();
     setNotice(docMessageEl,
-      '文档 “' + doc + '” 尚未被认领，正在连接并自动成为 OWNER…', 'info');
+      '文档 “' + doc + '” 还没有认领人，正在连接并把你设为所有者…', 'info');
     connect();
   }
 
@@ -1079,7 +1090,7 @@
       }
 
       setNotice(grantMessageEl,
-        '授权成功：已将 “' + username + '” 设为 ' + role + '。', 'ok');
+        '授权成功：已将 “' + username + '” 设为' + (ROLE_LABELS[role] || role) + '。', 'ok');
       grantUsernameInput.value = '';
       await loadMembers(accessEpoch);
     } finally {
@@ -1578,7 +1589,7 @@
   function connect() {
     if (!authToken || !currentDocId) {
       // Logged out / no document: never open a WebSocket.
-      setConnectionState('locked', '请先登录');
+      setConnectionState('locked', '未登录');
       return;
     }
 

@@ -84,7 +84,17 @@
   --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, "PingFang SC",
     "Microsoft YaHei", ui-monospace, monospace;
 
-  --ease: 140ms cubic-bezier(0.4, 0, 0.2, 1);
+  /* One curve, three steps: hover feedback, normal interaction, entrance. */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 80ms;
+  --dur-base: 160ms;
+  --dur-enter: 240ms;
+  --icon-doc: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%23000%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M7%203.5h7l4%204V19a1.5%201.5%200%200%201-1.5%201.5h-8A1.5%201.5%200%200%201%207%2019V5a1.5%201.5%200%200%201%200-1.5Z%27%2F%3E%3Cpath%20d%3D%27M14%203.5V8h4%27%2F%3E%3Cpath%20d%3D%27M9.5%2012.5h5M9.5%2016h3.5%27%2F%3E%3C%2Fsvg%3E");
+  --icon-comment: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%23000%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20%2014.5a2%202%200%200%201-2%202h-8L5%2020.5v-4H6a2%202%200%200%201-2-2v-8a2%202%200%200%201%202-2h12a2%202%200%200%201%202%202Z%27%2F%3E%3C%2Fsvg%3E");
+  --icon-history: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%23000%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3.6%2012a8.4%208.4%200%201%200%202.6-6.1%27%2F%3E%3Cpath%20d%3D%27M3.6%204.6V9H8%27%2F%3E%3Cpath%20d%3D%27M12%208.2v4.2l2.9%201.7%27%2F%3E%3C%2Fsvg%3E");
+  --icon-users: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%23000%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3.6%2019.4c0-3%202.5-5%205.6-5s5.6%202%205.6%205%27%2F%3E%3Cpath%20d%3D%27M9.2%204.8a3.2%203.2%200%201%201%200%206.4%203.2%203.2%200%200%201%200-6.4Z%27%2F%3E%3Cpath%20d%3D%27M16.4%205.3a3%203%200%200%201%200%205.6%27%2F%3E%3Cpath%20d%3D%27M17.6%2014.8c1.9.6%203.1%202.4%203.1%204.6%27%2F%3E%3C%2Fsvg%3E");
+  /* Mask source for the inline check mark on the resolve action. */
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17.5 19 7'/%3E%3C/svg%3E");
 }
 
 /* --------------------------------------------------------------------------
@@ -227,14 +237,12 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: linear-gradient(140deg, var(--accent), #6366f1);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent);
   color: #fff;
-  font-size: 13px;
-  line-height: 1;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.24);
 }
 
 .brand h1 {
@@ -368,8 +376,8 @@ select {
   color: var(--text);
   font-size: 13px;
   line-height: 1.4;
-  transition: border-color var(--ease), box-shadow var(--ease),
-    background-color var(--ease);
+  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 
 .auth-field input {
@@ -380,7 +388,7 @@ select {
 .auth-field input::placeholder,
 .doc-field input::placeholder,
 .grant-field input::placeholder {
-  color: var(--faint);
+  color: var(--text-tertiary);
 }
 
 .auth-field input:hover:not(:disabled),
@@ -415,8 +423,8 @@ select {
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--ease), border-color var(--ease),
-    box-shadow var(--ease), color var(--ease), transform var(--ease);
+  transition: background-color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-base) var(--ease), color var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
 }
 
 .auth-btn:hover:not(:disabled),
@@ -532,10 +540,9 @@ select {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.rail-icon {
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
+svg.rail-icon {
+  width: 22px;
+  height: 22px;
 }
 
 /* Visually hidden, but still the tooltip/aria text and shown on mobile. */
@@ -606,16 +613,24 @@ select {
   left: 2px;
   width: 1px;
   background: var(--border);
-  transition: background-color var(--ease);
+  transition: background-color var(--dur-base) var(--ease);
 }
 
 #sidebar-resizer:hover,
-#sidebar-resizer.dragging {
+#sidebar-resizer.dragging,
+#sidebar-resizer:focus-visible {
   background: var(--accent-soft);
 }
 
+/* Keyboard users need to see the handle they landed on. */
+#sidebar-resizer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
 #sidebar-resizer:hover::before,
-#sidebar-resizer.dragging::before {
+#sidebar-resizer.dragging::before,
+#sidebar-resizer:focus-visible::before {
   background: var(--accent);
 }
 
@@ -663,15 +678,21 @@ body.resizing-sidebar {
 /* WO-32: panels share one uniform --surface card look. The per-module gradient
    tints were removed; the header now gets a neutral icon-chip slot that a later
    phase can fill without adding an icon font, SVG, or external asset. */
-.panel-head h2::before {
-  content: "";
-  display: inline-block;
+/* P8: the placeholder chip now holds the panel's own icon. */
+.panel-head-icon {
+  flex: none;
   width: 24px;
   height: 24px;
-  margin-right: var(--space-2);
+  padding: 4px;
+  box-sizing: border-box;
   border-radius: var(--radius-xs);
   background: var(--accent-soft);
-  vertical-align: middle;
+  color: var(--accent-strong, var(--accent));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .panel-head {
@@ -685,6 +706,9 @@ body.resizing-sidebar {
 }
 
 .panel-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0 auto 0 0;
   font-size: 13px;
   font-weight: 600;
@@ -693,25 +717,40 @@ body.resizing-sidebar {
 
 /* WO-23: small square collapse/expand control at the right end of a head. */
 .panel-toggle {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   margin-left: 2px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1;
   cursor: pointer;
-  transition: background-color var(--ease), border-color var(--ease),
-    color var(--ease);
+  transition: background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+/* The 24px square is deliberate; the tap/click target is 32px. */
+.panel-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.toggle-icon {
+  width: 16px;
+  height: 16px;
+  transition: transform var(--dur-base) var(--ease);
+}
+
+/* Collapsed panels point the chevron at the closed state. */
+.panel-toggle.is-collapsed .toggle-icon {
+  transform: rotate(-90deg);
 }
 
 .panel-toggle:hover {
@@ -939,8 +978,8 @@ body.resizing-sidebar {
   tab-size: 4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  transition: border-color var(--ease), box-shadow var(--ease),
-    background-color var(--ease), color var(--ease);
+  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
 }
 
 /* Focus while the surface is editable: a restrained left emphasis bar. */
@@ -1108,7 +1147,7 @@ body.resizing-sidebar {
   height: 8px;
   border-radius: 50%;
   background: var(--faint);
-  transition: background-color var(--ease), box-shadow var(--ease);
+  transition: background-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
 }
 
 /* Each connection state drives both the label colour and the dot. */
@@ -1185,8 +1224,8 @@ body.resizing-sidebar {
   font-size: 12px;
   line-height: 1.4;
   cursor: pointer;
-  transition: border-color var(--ease), box-shadow var(--ease),
-    background-color var(--ease);
+  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 
 .comments-filter:hover {
@@ -1241,7 +1280,7 @@ body.resizing-sidebar {
   border-radius: var(--radius-sm);
   background: transparent;
   box-shadow: none;
-  transition: background-color var(--ease), border-color var(--ease);
+  transition: background-color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
 }
 
 .comment:hover {
@@ -1343,7 +1382,7 @@ body.resizing-sidebar {
   gap: var(--space-1);
   margin-top: 4px;
   opacity: 0;
-  transition: opacity var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 
 .comment:hover .comment-actions,
@@ -1364,6 +1403,28 @@ body.resizing-sidebar {
   font-size: 12px;
   line-height: 1.5;
   cursor: pointer;
+}
+
+/* Icon-only variant (diff close): same 24px visual, square target. */
+.comment-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+/* The resolve action carries a check mark in front of its label. */
+.comment-action-resolve::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-check) center / contain no-repeat;
+  mask: var(--icon-check) center / contain no-repeat;
 }
 
 .comment-action:hover:not(:disabled) {
@@ -1431,12 +1492,12 @@ body.resizing-sidebar {
   font-size: 13px;
   line-height: 1.5;
   resize: vertical;
-  transition: border-color var(--ease), box-shadow var(--ease),
-    background-color var(--ease);
+  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 
 .comment-input::placeholder {
-  color: var(--faint);
+  color: var(--text-tertiary);
 }
 
 .comment-input:hover:not(:disabled) {
@@ -1695,7 +1756,7 @@ body.resizing-sidebar {
   cursor: pointer;
   pointer-events: auto;
   box-shadow: var(--shadow-xs);
-  transition: transform var(--ease), background-color var(--ease);
+  transition: transform var(--dur-base) var(--ease), background-color var(--dur-base) var(--ease);
 }
 
 .anchor-pin:hover {
@@ -2281,12 +2342,12 @@ body.resizing-sidebar {
   color: var(--text);
   font-size: 13px;
   line-height: 1.4;
-  transition: border-color var(--ease), box-shadow var(--ease),
-    background-color var(--ease);
+  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 
 .version-field input::placeholder {
-  color: var(--faint);
+  color: var(--text-tertiary);
 }
 
 .version-field input:hover:not(:disabled) {
@@ -2343,15 +2404,32 @@ body.resizing-sidebar {
   background: var(--accent-soft);
 }
 
+/* P8: the placeholder square became the panel's own icon. */
 .empty-state-icon::before {
   content: "";
   display: block;
-  width: 12px;
-  height: 12px;
-  margin: 10px auto;
-  border: 2px solid var(--accent);
-  border-radius: 3px;
-  opacity: 0.45;
+  width: 20px;
+  height: 20px;
+  margin: 6px auto;
+  background-color: var(--accent);
+  opacity: 0.62;
+  -webkit-mask: var(--icon-doc) center / contain no-repeat;
+  mask: var(--icon-doc) center / contain no-repeat;
+}
+
+#comments-panel .empty-state-icon::before {
+  -webkit-mask-image: var(--icon-comment);
+  mask-image: var(--icon-comment);
+}
+
+#history-panel .empty-state-icon::before {
+  -webkit-mask-image: var(--icon-history);
+  mask-image: var(--icon-history);
+}
+
+#members-panel .empty-state-icon::before {
+  -webkit-mask-image: var(--icon-users);
+  mask-image: var(--icon-users);
 }
 
 .empty-state-title {
@@ -2390,8 +2468,8 @@ body.resizing-sidebar {
   line-height: 1.5;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--ease), border-color var(--ease),
-    box-shadow var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-base) var(--ease);
 }
 
 .version-item:hover {
@@ -2761,7 +2839,7 @@ body.resizing-sidebar {
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
-  transition: background-color var(--ease), color var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-base) var(--ease);
 }
 
 .icon-btn:hover {
@@ -2896,16 +2974,61 @@ body.dialog-open {
 }
 
 /* ==========================================================================
+   P8 - inline icon system
+   One sprite in index.html (<symbol> + <use>), no icon font, no CDN.  Icons
+   inherit the colour and stroke width from the sprite element.
+   ========================================================================== */
+
+.icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Presentation attributes on the hidden sprite are not inherited into the
+   <use> shadow tree, so the drawing properties live here. */
+.icon,
+svg.rail-icon,
+.toggle-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-sm {
+  width: 16px;
+  height: 16px;
+}
+
+.icon-badge {
+  width: 18px;
+  height: 18px;
+}
+
+/* ==========================================================================
    P6 — theme switcher
    ========================================================================== */
 
-.rail-icon-theme {
-  font-size: 16px;
-  line-height: 1;
+svg.rail-icon-theme {
+  width: 20px;
+  height: 20px;
 }
 
 /* The popover reuses .presence-popover for position, surface and shadow; it
    only needs to be narrower and to lay its options out as a list. */
+/* The brand mark is a filled chip: in dark mode the bright accent would give
+   a white icon only 2.6:1, so it keeps the solid indigo used by primary buttons. */
+:root[data-theme="dark"] .logo {
+  background: #4f46e5;
+  color: #fff;
+}
+
 .theme-popover {
   width: 168px;
   max-height: none;
@@ -2944,7 +3067,7 @@ body.dialog-open {
   line-height: 1.4;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--ease), color var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-base) var(--ease);
 }
 
 .theme-option:hover {

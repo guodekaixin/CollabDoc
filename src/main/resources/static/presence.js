@@ -181,7 +181,7 @@
     presenceList.textContent = '';
     var empty = document.createElement('li');
     empty.className = 'presence-empty';
-    empty.textContent = '暂无其他人在线';
+    empty.textContent = '只有你一个人在线';
     presenceList.appendChild(empty);
   }
 
