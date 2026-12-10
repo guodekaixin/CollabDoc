@@ -1,13 +1,16 @@
 package com.collabdoc.auth;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -123,6 +126,72 @@ class DocAccessControllerTest {
                 .andExpect(jsonPath("$.username").value("bob"))
                 .andExpect(jsonPath("$.role").value("EDITOR"))
                 .andExpect(jsonPath("$.claimed").value(true));
+    }
+
+    @Test
+    void grantToUnknownUserIsRejected() throws Exception {
+        String alice = registerAndLogin("alice");
+        aclService.ensureOwner(DOC, "alice");
+
+        mockMvc.perform(post("/api/docs/{docId}/grant", DOC)
+                        .header("Authorization", bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(grantBody("no-such-user-zz", "VIEWER")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(containsString("no-such-user-zz")));
+
+        assertEquals(1, aclService.members(DOC).size());
+        assertEquals("alice", aclService.members(DOC).get(0).username());
+    }
+
+    @Test
+    void grantToOverlongUsernameIsRejected() throws Exception {
+        String alice = registerAndLogin("alice");
+        aclService.ensureOwner(DOC, "alice");
+
+        mockMvc.perform(post("/api/docs/{docId}/grant", DOC)
+                        .header("Authorization", bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(grantBody("x".repeat(80), "VIEWER")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("username is too long"));
+
+        assertEquals(1, aclService.members(DOC).size());
+    }
+
+    @Test
+    void grantToSelfIsRejected() throws Exception {
+        String alice = registerAndLogin("alice");
+        aclService.ensureOwner(DOC, "alice");
+
+        mockMvc.perform(post("/api/docs/{docId}/grant", DOC)
+                        .header("Authorization", bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(grantBody("alice", "VIEWER")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("you cannot change your own role"));
+
+        assertEquals(DocRole.OWNER, aclService.roleFor(DOC, "alice"));
+    }
+
+    @Test
+    void grantTrimsSurroundingWhitespace() throws Exception {
+        String alice = registerAndLogin("alice");
+        aclService.ensureOwner(DOC, "alice");
+        registerAndLogin("bob");
+
+        mockMvc.perform(post("/api/docs/{docId}/grant", DOC)
+                        .header("Authorization", bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(grantBody(" bob ", "EDITOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("bob"))
+                .andExpect(jsonPath("$.role").value("EDITOR"));
+
+        List<String> usernames = aclService.members(DOC).stream()
+                .map(AclService.Member::username)
+                .toList();
+        assertEquals(List.of("alice", "bob"), usernames);
     }
 
     @Test

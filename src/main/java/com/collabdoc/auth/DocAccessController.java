@@ -31,10 +31,13 @@ public class DocAccessController {
 
     private final AclService aclService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final UserDirectory userDirectory;
 
-    public DocAccessController(AclService aclService, JwtTokenProvider jwtTokenProvider) {
+    public DocAccessController(AclService aclService, JwtTokenProvider jwtTokenProvider,
+            UserDirectory userDirectory) {
         this.aclService = aclService;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.userDirectory = userDirectory;
     }
 
     /**
@@ -80,8 +83,26 @@ public class DocAccessController {
                     .body(new ErrorResponse("only the OWNER of this document may grant access"));
         }
 
-        aclService.grant(docId, username, request.username(), role);
-        return ResponseEntity.ok(new GrantResponse(docId, request.username(), role));
+        // Trim first: " bob " and "bob" must map to the same account, and the
+        // stored row must carry the account's real name.
+        String target = request.username().trim();
+        if (target.length() > 32) {
+            return ResponseEntity.badRequest()
+                    .body(new ErrorResponse("username is too long"));
+        }
+        if (!userDirectory.userExists(target)) {
+            return ResponseEntity.badRequest()
+                    .body(new ErrorResponse("no account named \"" + target + "\""));
+        }
+        // Rewriting the owner's own row would strip the document of its last
+        // owner, leaving nobody able to grant access again.
+        if (target.equals(username)) {
+            return ResponseEntity.badRequest()
+                    .body(new ErrorResponse("you cannot change your own role"));
+        }
+
+        aclService.grant(docId, username, target, role);
+        return ResponseEntity.ok(new GrantResponse(docId, target, role));
     }
 
     /**

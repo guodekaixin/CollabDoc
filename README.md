@@ -64,6 +64,7 @@ flowchart LR
 
 - **JWT 登录/注册**：BCrypt 存储口令，登录签发 JWT，WebSocket 握手与 REST 接口都校验 Bearer token。
 - **文档 ACL 与授权接口**：`GET /api/docs/{docId}/role`、`POST /api/docs/{docId}/grant`，角色为 OWNER / EDITOR / VIEWER。
+- **授权目标校验（WO-38）**：`grant` 只接受已注册账号——用户名先 `trim`（`" bob "` 与 `"bob"` 落到同一行）、超过 32 字符直接 400、查 `app_user` 不存在则 400 `no account named "..."`；owner 也不能改自己的角色（否则会把自己降级、文档再没人能授权）。`doc_acl` 没有指向 `app_user` 的外键，此前任意字符串都能写进去，成员面板会出现永远无法登录的幽灵成员。
 - **CRDT 协同编辑**：浏览器与服务端各持一份 RGA 副本，并发 INSERT / DELETE 最终收敛一致。
 - **断线补发**：版本向量握手 + `findAfterVector`，补齐分区期间产生的缺失操作。
 - **评论/回复/解决/孤儿检测**：评论锚定 `(lamport, siteId)` CharId，被锚定字符删除后标记 `orphaned`。
@@ -131,7 +132,7 @@ bash mvn17.sh -version
 bash mvn17.sh test
 ```
 
-当前结果：**148 个测试全部通过**（在原有 200 组 jqwik 随机并发序列 + 10 客户端并发压测之上，新增 ACL/JWT、评论、awareness、版本历史与向量同步的单元/集成测试，以及可选 checkpoint / 删除版本测试）。测试 profile 使用 H2 内存库，schema 由 `src/main/resources/schema.sql` 自动初始化。
+当前结果：**152 个测试全部通过**（在原有 200 组 jqwik 随机并发序列 + 10 客户端并发压测之上，新增 ACL/JWT、评论、awareness、版本历史与向量同步的单元/集成测试，以及可选 checkpoint / 删除版本测试）。测试 profile 使用 H2 内存库，schema 由 `src/main/resources/schema.sql` 自动初始化。
 
 ### 2. 本机没有 MySQL 时启动（test profile + H2）
 
