@@ -754,7 +754,7 @@ body.resizing-sidebar {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--space-6) clamp(16px, 4vw, 48px) 48px;
+  padding: clamp(24px, 4vh, 48px) clamp(16px, 4vw, 48px);
   background-color: var(--bg-canvas);
   background-image: radial-gradient(
     900px 320px at 50% -8%,
@@ -766,28 +766,30 @@ body.resizing-sidebar {
 /* The single `editor` element is the writing surface card. */
 .editor {
   width: 100%;
-  max-width: 800px;
+  max-width: 720px;
   flex: 1 0 auto;
   min-height: 60vh;
-  padding: clamp(28px, 4vw, 56px) clamp(20px, 5vw, 64px);
+  padding: clamp(32px, 5vw, 72px) clamp(24px, 5vw, 64px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 16px;
-  line-height: 1.8;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.75;
+  letter-spacing: 0.01em;
+  tab-size: 4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   transition: border-color var(--ease), box-shadow var(--ease),
     background-color var(--ease), color var(--ease);
 }
 
-/* Focus ring while the surface is editable. */
+/* Focus while the surface is editable: a restrained left emphasis bar. */
 .editor[contenteditable="true"]:focus {
   border-color: var(--accent-border);
-  box-shadow: var(--ring), var(--shadow);
+  box-shadow: inset 3px 0 0 var(--accent), var(--shadow);
 }
 
 /* Logged out with no state class yet (JS adds `locked` immediately). */
@@ -802,11 +804,10 @@ body.resizing-sidebar {
   pointer-events: none;
 }
 
-/* Locked: not signed in. */
+/* Locked: not signed in. State is carried by the top bar colour. */
 .editor.locked {
   background: var(--surface-subtle);
-  border-style: dashed;
-  border-color: var(--border-strong);
+  border-top: 2px solid var(--text-disabled);
   box-shadow: var(--shadow-xs);
   color: var(--muted);
   cursor: not-allowed;
@@ -816,10 +817,10 @@ body.resizing-sidebar {
   content: "请先登录后再开始编辑…";
 }
 
-/* Read-only viewer: calm, readable, clearly not editable. */
+/* Read-only viewer: normal white surface, role-coloured top bar. */
 .editor.readonly {
-  background: #f8faff;
-  border-color: #dbe3f7;
+  background: var(--surface);
+  border-top: 2px solid var(--role-viewer);
   box-shadow: var(--shadow-xs);
   color: var(--text-soft);
   cursor: default;
@@ -829,25 +830,24 @@ body.resizing-sidebar {
   content: "当前为只读权限（VIEWER），可查看实时更新…";
 }
 
-/* Checking permissions. */
+/* Checking permissions: accent bar, pulsing to signal work in flight. */
 .editor.checking {
   background: var(--surface-subtle);
-  border-style: dashed;
-  border-color: var(--accent-border);
+  border-top: 2px solid var(--accent);
   box-shadow: var(--shadow-xs);
   color: var(--muted);
   cursor: progress;
-  animation: editor-checking 1.8s ease-in-out infinite;
+  animation: editor-checking 1.6s ease-in-out infinite;
 }
 
 .editor.checking:empty::before {
   content: "正在校验文档权限…";
 }
 
-/* No access to this document. */
+/* No access to this document: white surface, danger top bar. */
 .editor.blocked {
-  background: #fbfaf9;
-  border-color: #ecdfda;
+  background: var(--surface);
+  border-top: 2px solid rgba(220, 38, 38, 0.3);
   box-shadow: var(--shadow-xs);
   color: var(--muted);
   cursor: not-allowed;
@@ -860,10 +860,23 @@ body.resizing-sidebar {
 @keyframes editor-checking {
   0%,
   100% {
-    box-shadow: var(--shadow-xs);
+    border-top-color: var(--accent);
   }
   50% {
-    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.08);
+    border-top-color: rgba(79, 70, 229, 0.4);
+  }
+}
+
+/* Wide viewports get a little more measure without moving the card origin. */
+@media (min-width: 1600px) {
+  .editor {
+    max-width: 780px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor.checking {
+    animation: none;
   }
 }
 
