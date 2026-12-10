@@ -50,6 +50,24 @@
         <strong id="auth-user" class="account-name">未登录</strong>
         <button id="auth-logout" class="auth-btn auth-btn-ghost" type="button" hidden>退出</button>
       </div>
+      <button id="more-toggle" class="more-toggle" type="button"
+              aria-expanded="false" aria-controls="more-menu"
+              title="更多" aria-label="更多">⋯</button>
+      <div id="more-menu" class="more-menu" role="menu"
+           aria-labelledby="more-toggle" hidden>
+        <button id="more-login" class="more-item" type="button" role="menuitem">登录</button>
+        <button id="more-logout" class="more-item" type="button" role="menuitem" hidden>退出登录</button>
+        <div class="more-sep" role="separator"></div>
+        <div class="more-heading">主题</div>
+        <button class="more-item more-theme" type="button" role="menuitemradio"
+                aria-checked="true" data-theme-value="system">跟随系统</button>
+        <button class="more-item more-theme" type="button" role="menuitemradio"
+                aria-checked="false" data-theme-value="light">浅色</button>
+        <button class="more-item more-theme" type="button" role="menuitemradio"
+                aria-checked="false" data-theme-value="dark">深色</button>
+        <div class="more-sep" role="separator"></div>
+        <button id="more-presence" class="more-item" type="button" role="menuitem">在线成员</button>
+      </div>
     </section>
   </header>
 
@@ -130,6 +148,8 @@
     </nav>
 
     <aside class="sidebar" aria-label="文档与成员">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <button id="sheet-close" class="sheet-close" type="button" aria-label="关闭面板">×</button>
       <section id="doc-panel" class="panel doc-panel is-active" role="tabpanel"
                aria-labelledby="rail-tab-docs" aria-label="文档选择">
         <div class="panel-head">
@@ -299,6 +319,25 @@
     <span class="status-item status-debug" hidden>站点 <code id="status-site">c-…</code></span>
     <span class="status-item">可见字符 <strong id="status-chars">0</strong></span>
   </footer>
+
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+
+  <nav class="mobile-bar" aria-label="移动端操作" data-state="connecting">
+    <span class="mobile-conn">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="mobile-conn-text" class="mobile-conn-text">未连接</span>
+    </span>
+    <button class="mobile-btn" type="button" data-tab="docs" aria-expanded="false"
+            aria-selected="true">文档</button>
+    <button class="mobile-btn" type="button" data-tab="comments" aria-expanded="false"
+            aria-selected="false">评论
+      <span id="mobile-badge-comments" class="mobile-badge" hidden>0</span>
+    </button>
+    <button class="mobile-btn" type="button" data-tab="history" aria-expanded="false"
+            aria-selected="false">历史</button>
+    <button class="mobile-btn" type="button" data-tab="members" aria-expanded="false"
+            aria-selected="false" hidden>成员</button>
+  </nav>
 
   <div id="restore-modal-backdrop" class="restore-modal-backdrop" hidden></div>
   <div id="restore-confirm-area" class="restore-confirm" hidden

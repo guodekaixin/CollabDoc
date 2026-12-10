@@ -1718,73 +1718,440 @@ body.resizing-sidebar {
    Responsive
    -------------------------------------------------------------------------- */
 
+/* P7: mobile-only chrome. Invisible at >=768px; the block below turns it on. */
+.more-toggle,
+.more-menu,
+.mobile-bar,
+.sheet-handle,
+.sheet-close,
+.sheet-backdrop {
+  display: none;
+}
+
+/* Phone shell: a fixed header, one scrolling canvas, a bottom action bar, and
+   the sidebar as a bottom sheet. The page itself never scrolls - .editor-area
+   stays the scroll container so the caret/anchor overlay coordinates keep
+   working unchanged. */
+/* P7: no slide animation for the mobile sheet when motion is unwelcome. */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}
+
 @media (max-width: 767px) {
   body {
-    height: auto;
-    min-height: 100vh;
-    min-height: 100dvh;
-    overflow: auto;
+    height: 100dvh;
+    overflow: hidden;
   }
 
-  /* Below 768px the rail sits above the editor, so dragging makes no sense. */
+  /* No column to drag when the sidebar is a sheet. */
   #sidebar-resizer {
     display: none;
   }
 
-  .editor-area {
-    overflow: visible;
-    padding: var(--space-5) var(--space-4) var(--space-6);
+  .app-header {
+    height: 52px;
+    padding: 0 12px;
+    gap: var(--space-2);
   }
 
-  .editor {
-    min-height: 60vh;
+  .brand h1 {
+    display: none;
+  }
+
+  .doc-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: var(--space-2);
+    padding-left: 0;
+    border-left: none;
+    justify-content: center;
+  }
+
+  .doc-summary .field-label {
+    display: none;
   }
 
   .doc-current {
-    max-width: 50vw;
+    max-width: 46vw;
+    text-align: center;
   }
 
-  /* WO-35 P3: stack the shell and turn the rail into a horizontal tab strip so
-     the writing canvas keeps its full width instead of being squeezed. */
-  .app-shell {
-    flex-direction: column;
-  }
-
-  .rail {
-    flex: 0 0 auto;
-    width: 100%;
-    flex-direction: row;
-    align-items: center;
-    padding: 4px 8px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .rail-tabs {
-    flex-direction: row;
-    flex: 1 1 auto;
-  }
-
-  .rail-btn-utility {
-    margin-top: 0;
-    margin-left: auto;
-  }
-
-  .rail-label {
-    position: static;
+  .account {
     width: auto;
-    height: auto;
-    clip-path: none;
+    margin-left: auto;
+    flex: none;
+  }
+
+  /* Login and logout move into the more menu on a phone. */
+  #auth-open,
+  #account-menu {
+    display: none;
+  }
+
+  .more-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-soft);
+    font-family: var(--font-sans);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .more-toggle:hover {
+    background: var(--surface-hover);
+  }
+
+  .more-toggle[aria-expanded="true"] {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .more-menu {
+    display: block;
+    position: fixed;
+    top: 56px;
+    right: 8px;
+    width: 210px;
+    z-index: 80;
+    padding: var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  .more-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: 44px;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-soft);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .more-item:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .more-item[aria-checked="true"] {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+
+  .more-item[aria-checked="true"]::after {
+    content: "✓";
     font-size: 11px;
   }
 
-  .sidebar {
-    width: 100%;
-    max-width: 100%;
-    max-height: 38vh;
-    border-bottom: 1px solid var(--border);
+  .more-sep {
+    height: 1px;
+    margin: var(--space-1) 0;
+    background: var(--border);
   }
+
+  .more-heading {
+    padding: 2px var(--space-2) var(--space-1);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  /* The rail is replaced by the bottom bar. */
+  .rail {
+    display: none;
+  }
+
+  .app-shell {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .editor-area {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 16px 12px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .editor {
+    min-height: 0;
+    padding: 20px 18px;
+    border-radius: var(--radius);
+  }
+
+  /* ---- Sidebar as a bottom sheet ---- */
+
+  .sidebar {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: auto;
+    max-width: 100%;
+    height: min(72dvh, 520px);
+    max-height: none;
+    padding-bottom: env(safe-area-inset-bottom);
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 14px 14px 0 0;
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    z-index: 70;
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 240ms;
+  }
+
+  .app-shell[data-sheet="open"] .sidebar {
+    transform: translateY(0);
+    visibility: visible;
+  }
+
+  /* While the sheet is up the canvas must not scroll behind it. */
+  .app-shell[data-sheet="open"] .editor-area {
+    overflow: hidden;
+  }
+
+  .sheet-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 8px auto 4px;
+    border-radius: 2px;
+    background: var(--border-strong);
+  }
+
+  .sheet-close {
+    display: flex;
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .sheet-close:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  /* comments.js parks the pin just past the card's right edge, which is off
+     screen once the measure shrinks. Pull it back inside the canvas. */
+  .anchor-pin {
+    left: auto !important;
+    right: 2px !important;
+  }
+
+  .sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(11, 18, 32, 0.45);
+  }
+
+  /* One scroll inside the sheet: the sidebar owns it. */
+  .sidebar .comments-list,
+  .sidebar #version-list,
+  .sidebar .presence-list,
+  .sidebar .history-diff-body {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* The status bar is folded into the bottom bar on a phone. Keep the element
+     in the accessibility tree (it owns the aria-live region) but out of sight. */
+  .statusbar {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    border: 0;
+    white-space: nowrap;
+  }
+
+  /* ---- Bottom action bar ---- */
+
+  .mobile-bar {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+    gap: 2px;
+    height: calc(48px + env(safe-area-inset-bottom));
+    padding: 0 4px env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    z-index: 60;
+  }
+
+  .mobile-conn {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 30vw;
+    padding: 0 var(--space-2);
+    color: var(--muted);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .mobile-conn-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-conn .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+
+  .mobile-bar[data-state="online"] .dot {
+    background: var(--ok);
+  }
+
+  .mobile-bar[data-state="connecting"] .dot {
+    background: var(--warn);
+  }
+
+  .mobile-bar[data-state="offline"] .dot,
+  .mobile-bar[data-state="error"] .dot {
+    background: var(--danger);
+  }
+
+  .mobile-btn {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 44px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-tertiary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mobile-btn[aria-selected="true"] {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+
+  .mobile-badge {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 15px;
+    text-align: center;
+  }
+
+  /* ---- Touch targets: 44px, extended with a pseudo element where the visual
+     size is deliberately small ---- */
+
+  .sidebar .panel-toggle {
+    position: relative;
+  }
+
+  .sidebar .panel-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+  }
+
+  .comment-actions {
+    gap: var(--space-2);
+  }
+
+  .comment-action {
+    min-height: 44px;
+    padding: 0 var(--space-2);
+  }
+
+  .comments-filter {
+    min-height: 44px;
+  }
+
+  /* iOS zooms a focused field whose font-size is under 16px. */
+  .doc-input,
+  .auth-field input,
+  .comment-input,
+  .comments-filter,
+  .grant-field input,
+  .grant-field select,
+  .version-field input,
+  .history-diff-select {
+    font-size: 16px;
+  }
+
+  /* The rail's popovers are reached differently here: presence opens from the
+     more menu and sits above the bar. */
+  .presence-popover {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(48px + env(safe-area-inset-bottom) + 8px);
+    width: auto;
+    max-height: 50vh;
+  }
+
 }
+
 
 @media (max-width: 640px) {
   .app-header {
@@ -1837,7 +2204,9 @@ body.resizing-sidebar {
   .editor {
     padding: 24px 20px;
     border-radius: var(--radius);
-    font-size: var(--text-base);
+    /* Body text stays at the desktop reading size on a phone; only the
+       measure shrinks. */
+    font-size: var(--text-md);
     line-height: 1.75;
   }
 
@@ -2776,6 +3145,10 @@ body.dialog-open {
   .statusbar,
   .presence-popover,
   .theme-popover,
+  .more-toggle,
+  .more-menu,
+  .mobile-bar,
+  .sheet-backdrop,
   #toast-region,
   #restore-modal-backdrop,
   #anchor-layer {
@@ -2796,5 +3169,26 @@ body.dialog-open {
      which outranks a bare `.editor`; match that specificity to drop it. */
   :root[data-theme] .editor {
     border: 0;
+  }
+}
+
+/* P7: the toast region and theme popover base rules sit further down this
+   sheet, so the phone overrides have to be last to win the cascade. */
+@media (max-width: 767px) {
+  .toast-region {
+    right: 8px;
+    left: 8px;
+    bottom: calc(48px + env(safe-area-inset-bottom) + 8px);
+    max-width: none;
+    align-items: stretch;
+  }
+
+  .theme-popover {
+    position: fixed;
+    top: 56px;
+    right: 8px;
+    bottom: auto;
+    left: auto;
+    width: 180px;
   }
 }

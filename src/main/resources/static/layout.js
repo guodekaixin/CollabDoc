@@ -288,6 +288,15 @@
       }
     }
 
+    /* The bottom bar mirrors the same selection on a phone. */
+    var mobile = document.querySelectorAll('.mobile-btn');
+    for (var m = 0; m < mobile.length; m += 1) {
+      mobile[m].setAttribute(
+        'aria-selected',
+        mobile[m].getAttribute('data-tab') === name ? 'true' : 'false'
+      );
+    }
+
     if (!(opts && opts.skipHash)) {
       try {
         history.replaceState(null, '', '#' + name);
@@ -361,6 +370,8 @@
       var button = tabButton(key);
       if (!panel || !button) continue;
       button.hidden = panel.hidden;
+      var mobile = document.querySelector('.mobile-btn[data-tab="' + key + '"]');
+      if (mobile) mobile.hidden = panel.hidden;
       if (panel.hidden && currentTab === key) {
         activateTab(currentTab);
       }
@@ -398,6 +409,11 @@
     }
     badge.textContent = String(count);
     badge.hidden = count === 0;
+    var mobileBadge = document.getElementById('mobile-badge-comments');
+    if (mobileBadge) {
+      mobileBadge.textContent = String(count);
+      mobileBadge.hidden = count === 0;
+    }
   }
 
   function initCommentsBadge() {
@@ -521,6 +537,16 @@
     }
   }
 
+  function setThemeMode(mode) {
+    if (THEME_MODES.indexOf(mode) < 0) return;
+    writeStorage(THEME_KEY, mode);
+    applyTheme(mode);
+    var popover = document.getElementById('theme-popover');
+    if (popover) markThemeOptions(popover.querySelectorAll('.theme-option'), mode);
+    var menu = document.getElementById('more-menu');
+    if (menu) markThemeOptions(menu.querySelectorAll('.more-theme'), mode);
+  }
+
   function initTheme() {
     applyTheme(readThemeMode());
 
@@ -569,11 +595,7 @@
 
     for (var i = 0; i < options.length; i += 1) {
       options[i].addEventListener('click', function () {
-        var mode = this.getAttribute('data-theme-value');
-        if (THEME_MODES.indexOf(mode) < 0) return;
-        writeStorage(THEME_KEY, mode);
-        applyTheme(mode);
-        markThemeOptions(options, mode);
+        setThemeMode(this.getAttribute('data-theme-value'));
         closePopover(true);
       });
     }
@@ -590,8 +612,205 @@
     });
   }
 
+  /* ------------------------------------------------------------------------
+     P7: mobile shell
+     Below 768px the sidebar is a bottom sheet driven from a bottom action bar.
+     Everything here only toggles attributes and calls the existing tab/dialog
+     entry points - no new data source, no duplicate state.
+     ------------------------------------------------------------------------ */
+
+  function isMobile() {
+    return window.matchMedia
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false;
+  }
+
+  function sheetEl() {
+    return document.querySelector('.app-shell');
+  }
+
+  function mobileButtons() {
+    return document.querySelectorAll('.mobile-btn');
+  }
+
+  function setSheet(open, tabName) {
+    var shell = sheetEl();
+    var backdrop = document.getElementById('sheet-backdrop');
+    if (!shell) return;
+    if (open && tabName) activateTab(tabName);
+    shell.setAttribute('data-sheet', open ? 'open' : 'closed');
+    if (backdrop) backdrop.hidden = !open;
+    var buttons = mobileButtons();
+    for (var i = 0; i < buttons.length; i += 1) {
+      buttons[i].setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+  }
+
+  function initMobileBar() {
+    var buttons = mobileButtons();
+    for (var i = 0; i < buttons.length; i += 1) {
+      (function (button) {
+        button.addEventListener('click', function () {
+          var name = button.getAttribute('data-tab');
+          var shell = sheetEl();
+          var isOpen = shell && shell.getAttribute('data-sheet') === 'open';
+          /* Tapping the tab of the open sheet closes it: same button toggles. */
+          if (isOpen && currentTab === name) {
+            setSheet(false);
+            return;
+          }
+          setSheet(true, name);
+        });
+      })(buttons[i]);
+    }
+
+    var close = document.getElementById('sheet-close');
+    if (close) {
+      close.addEventListener('click', function () {
+        setSheet(false);
+      });
+    }
+
+    var backdrop = document.getElementById('sheet-backdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', function () {
+        setSheet(false);
+      });
+    }
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      var shell = sheetEl();
+      if (!shell || shell.getAttribute('data-sheet') !== 'open') return;
+      setSheet(false);
+      var active = document.querySelector(
+        '.mobile-btn[data-tab="' + currentTab + '"]');
+      if (active) active.focus();
+    });
+
+    /* A pin or anchor mark in the text opens the sheet on comments: on a phone
+       there is no visible sidebar to switch to. */
+    document.addEventListener('click', function (event) {
+      if (!isMobile() || !event.target || !event.target.closest) return;
+      if (!event.target.closest('.anchor-pin, .anchor-mark')) return;
+      if (!sheetEl()) return;
+      setSheet(true, 'comments');
+    }, true);
+
+    /* Leaving the phone layout must not leave an open sheet behind. */
+    if (window.addEventListener) {
+      window.addEventListener('resize', function () {
+        if (isMobile()) return;
+        var shell = sheetEl();
+        if (shell && shell.getAttribute('data-sheet') === 'open') {
+          setSheet(false);
+        }
+      });
+    }
+
+    setSheet(false);
+  }
+
+  function initMoreMenu() {
+    var toggle = document.getElementById('more-toggle');
+    var menu = document.getElementById('more-menu');
+    if (!toggle || !menu) return;
+
+    function close(returnFocus) {
+      menu.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      if (returnFocus) toggle.focus();
+    }
+
+    toggle.addEventListener('click', function (event) {
+      event.stopPropagation();
+      var open = menu.hidden;
+      menu.hidden = !open;
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        var first = menu.querySelector('button:not([hidden])');
+        if (first) first.focus();
+      }
+    });
+
+    document.addEventListener('click', function (event) {
+      if (menu.hidden) return;
+      if (menu.contains(event.target) || toggle.contains(event.target)) return;
+      close(false);
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !menu.hidden) close(true);
+    });
+
+    function forward(id) {
+      var target = document.getElementById(id);
+      if (target) target.click();
+      close(true);
+    }
+
+    var login = document.getElementById('more-login');
+    if (login) login.addEventListener('click', function () { forward('auth-open'); });
+    var logout = document.getElementById('more-logout');
+    if (logout) logout.addEventListener('click', function () { forward('auth-logout'); });
+    var presence = document.getElementById('more-presence');
+    if (presence) presence.addEventListener('click', function () { forward('presence-toggle'); });
+
+    var themes = menu.querySelectorAll('.more-theme');
+    for (var i = 0; i < themes.length; i += 1) {
+      themes[i].addEventListener('click', function () {
+        setThemeMode(this.getAttribute('data-theme-value'));
+        close(true);
+      });
+    }
+    markThemeOptions(menu.querySelectorAll('.more-theme'), readThemeMode());
+
+    /* Login/exit visibility follows the account UI that editor.js drives. */
+    var authLogout = document.getElementById('auth-logout');
+    if (authLogout) {
+      function syncAccount() {
+        var signedIn = !authLogout.hidden;
+        if (login) login.hidden = signedIn;
+        if (logout) logout.hidden = !signedIn;
+      }
+      syncAccount();
+      if (window.MutationObserver) {
+        new MutationObserver(syncAccount).observe(authLogout, {
+          attributes: true,
+          attributeFilter: ['hidden']
+        });
+      }
+    }
+  }
+
+  function initMobileStatus() {
+    var text = document.getElementById('mobile-conn-text');
+    var source = document.getElementById('status-connection');
+    var bar = document.querySelector('.mobile-bar');
+    var statusbar = document.getElementById('statusbar');
+    if (text && source) {
+      text.textContent = source.textContent;
+      if (window.MutationObserver) {
+        new MutationObserver(function () {
+          text.textContent = source.textContent;
+        }).observe(source, { childList: true, characterData: true, subtree: true });
+      }
+    }
+    if (bar && statusbar) {
+      bar.setAttribute('data-state', statusbar.getAttribute('data-state') || '');
+      if (window.MutationObserver) {
+        new MutationObserver(function () {
+          bar.setAttribute('data-state', statusbar.getAttribute('data-state') || '');
+        }).observe(statusbar, { attributes: true, attributeFilter: ['data-state'] });
+      }
+    }
+  }
+
   function init() {
     initTheme();
+    initMobileBar();
+    initMoreMenu();
+    initMobileStatus();
     initPanels();
     initResizer();
     initTabs();
