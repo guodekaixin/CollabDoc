@@ -28,6 +28,7 @@
   var listEl = document.getElementById('version-list');
   var messageEl = document.getElementById('version-message');
   var diffPanel = document.getElementById('history-diff');
+  var diffBack = document.getElementById('history-diff-back');
   var diffTitle = document.getElementById('history-diff-title');
   var toSelect = document.getElementById('history-to');
   var diffClose = document.getElementById('history-diff-close');
@@ -567,6 +568,15 @@
     toSelect.value = keep ? previous : 'current';
   }
 
+  // R4: the diff is a nested sub-view of the history panel.  `diffOpen` stays
+  // the single source of truth; every transition goes through this helper so
+  // the diff, the create form, and the version list never disagree.
+  function applyDiffView() {
+    diffPanel.hidden = !diffOpen;
+    form.hidden = diffOpen;
+    listEl.hidden = diffOpen;
+  }
+
   function selectVersion(versionNo) {
     var same = selectedVersionNo === versionNo;
     selectedVersionNo = versionNo;
@@ -579,16 +589,16 @@
       toSelect.value = 'current';
     }
 
-    diffPanel.hidden = false;
+    applyDiffView();
     loadDiff();
   }
 
   function closeDiff() {
     diffOpen = false;
-    diffPanel.hidden = true;
     hideRestoreConfirm();
     diffBody.textContent = '';
     diffTitle.textContent = '版本对比';
+    applyDiffView();
   }
 
   function diffMarker(type) {
@@ -841,6 +851,23 @@
     closeDiff();
   });
 
+  // R4: "返回列表" is a sub-view return, not a cancel - it keeps the current
+  // selection highlighted and hands focus back to that version row.
+  if (diffBack) {
+    diffBack.addEventListener('click', function () {
+      var versionNo = selectedVersionNo;
+      closeDiff();
+      if (versionNo === null) {
+        return;
+      }
+      var item = listEl.querySelector(
+        '.version-item[data-version-no="' + String(versionNo) + '"]');
+      if (item && typeof item.focus === 'function') {
+        item.focus();
+      }
+    });
+  }
+
   function clearAll() {
     versions = [];
     loadedDocId = null;
@@ -859,7 +886,7 @@
     countEl.textContent = '0';
     listEl.textContent = '';
     notify('', '');
-    diffPanel.hidden = true;
+    applyDiffView();
     diffBody.textContent = '';
     diffTitle.textContent = '版本对比';
     toSelect.textContent = '';
@@ -907,7 +934,7 @@
       selectedVersionNo = null;
       diffOpen = false;
       deletingVersionNo = null;
-      diffPanel.hidden = true;
+      applyDiffView();
       hideRestoreConfirm();
       diffBody.textContent = '';
       diffTitle.textContent = '版本对比';
