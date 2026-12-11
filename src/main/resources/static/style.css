@@ -30,12 +30,12 @@
   --text-lg: 20px;
   --text-xl: 28px;
 
-  /* One accent colour */
-  --accent: #4f46e5;
-  --accent-strong: #4338ca;
-  --accent-soft: #eef2ff;
-  --accent-border: #c7d2fe;
-  --accent-ring: rgba(79, 70, 229, 0.16);
+  /* One accent colour: brand blue */
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-border: #bfdbfe;
+  --accent-ring: rgba(37, 99, 235, 0.16);
 
   /* Semantic colours */
   --ok: #059669;
@@ -46,8 +46,8 @@
   --danger-soft: #fef2f2;
 
   /* Role colours */
-  --role-owner: #4f46e5;
-  --role-owner-bg: #eef2ff;
+  --role-owner: #1d4ed8;
+  --role-owner-bg: #eff6ff;
   --role-editor: #047857;
   --role-editor-bg: #ecfdf5;
   --role-viewer: #475569;
@@ -63,18 +63,18 @@
 
   --radius-xs: 6px;
   --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 14px;
+  --radius: 14px;
+  --radius-lg: 16px;
   --radius-pill: 999px;
 
   /* Soft layered shadows */
   --shadow-xs: 0 1px 2px rgba(17, 24, 39, 0.05);
   --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.06),
     0 1px 3px rgba(17, 24, 39, 0.04);
-  --shadow: 0 1px 3px rgba(17, 24, 39, 0.07),
-    0 12px 32px -12px rgba(17, 24, 39, 0.18);
-  --shadow-md: 0 8px 24px -8px rgba(15, 23, 42, 0.12),
-    0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow: 0 1px 3px rgba(17, 24, 39, 0.08),
+    0 16px 40px -16px rgba(17, 24, 39, 0.24);
+  --shadow-md: 0 10px 30px -10px rgba(15, 23, 42, 0.18),
+    0 2px 8px rgba(15, 23, 42, 0.08);
 
   --ring: 0 0 0 3px var(--accent-ring);
   --sidebar-width: 380px;
@@ -126,12 +126,13 @@
   --text-tertiary: #94a3b8;
   --text-disabled: #64748b;
 
-  /* #4f46e5 is too dark on these surfaces; one step lighter keeps 4.5:1. */
-  --accent: #818cf8;
-  --accent-strong: #a5b4fc;
-  --accent-soft: rgba(129, 140, 248, 0.16);
-  --accent-border: rgba(129, 140, 248, 0.45);
-  --accent-ring: rgba(129, 140, 248, 0.28);
+  /* The light brand blue is too dark on these surfaces; one step lighter
+     keeps 4.5:1. */
+  --accent: #93c5fd;
+  --accent-strong: #bfdbfe;
+  --accent-soft: rgba(147, 197, 253, 0.16);
+  --accent-border: rgba(147, 197, 253, 0.45);
+  --accent-ring: rgba(147, 197, 253, 0.28);
 
   --ok: #34d399;
   --ok-soft: rgba(52, 211, 153, 0.14);
@@ -140,8 +141,8 @@
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.14);
 
-  --role-owner: #a5b4fc;
-  --role-owner-bg: rgba(129, 140, 248, 0.16);
+  --role-owner: #bfdbfe;
+  --role-owner-bg: rgba(147, 197, 253, 0.16);
   --role-editor: #6ee7b7;
   --role-editor-bg: rgba(52, 211, 153, 0.14);
   --role-viewer: #cbd5e1;
@@ -199,7 +200,7 @@ body {
 }
 
 ::selection {
-  background: rgba(79, 70, 229, 0.18);
+  background: rgba(37, 99, 235, 0.18);
 }
 
 button,
@@ -242,7 +243,7 @@ select {
   border-radius: 8px;
   background: var(--accent);
   color: #fff;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.24);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
 }
 
 .brand h1 {
@@ -444,7 +445,7 @@ select {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.22);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
 }
 
 .auth-btn-primary:hover:not(:disabled),
@@ -647,7 +648,7 @@ body.resizing-sidebar {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm);
 }
 
 /* WO-35 P3: inside the sidebar a panel is a plain block, not a stacked card.
@@ -837,7 +838,7 @@ body.resizing-sidebar {
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   border-radius: var(--radius);
-  color: #3730a3;
+  color: #1e3a8a;
   font-size: 12px;
   line-height: 1.65;
 }
@@ -914,7 +915,7 @@ body.resizing-sidebar {
 }
 
 .role-badge[data-role="OWNER"] {
-  color: #3730a3;
+  color: #1e3a8a;
   background: var(--accent-soft);
   border-color: var(--accent-border);
 }
@@ -954,7 +955,7 @@ body.resizing-sidebar {
   background-color: var(--bg-canvas);
   background-image: radial-gradient(
     900px 320px at 50% -8%,
-    rgba(79, 70, 229, 0.06),
+    rgba(37, 99, 235, 0.06),
     transparent 70%
   );
 }
@@ -1061,7 +1062,7 @@ body.resizing-sidebar {
     border-top-color: var(--accent);
   }
   50% {
-    border-top-color: rgba(79, 70, 229, 0.4);
+    border-top-color: rgba(37, 99, 235, 0.4);
   }
 }
 
@@ -1246,7 +1247,7 @@ body.resizing-sidebar {
 .comment-anchor-hint[data-state="ready"] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
-  color: #3730a3;
+  color: #1e3a8a;
 }
 
 .comments-list {
@@ -1276,7 +1277,7 @@ body.resizing-sidebar {
   position: relative;
   padding: var(--space-2) var(--space-3);
   border: 0;
-  border-left: 2px solid rgba(79, 70, 229, 0.4);
+  border-left: 2px solid rgba(37, 99, 235, 0.4);
   border-radius: var(--radius-sm);
   background: transparent;
   box-shadow: none;
@@ -1736,7 +1737,7 @@ body.resizing-sidebar {
   position: absolute;
   width: 3px;
   border-radius: 2px;
-  background: rgba(79, 70, 229, 0.45);
+  background: rgba(37, 99, 235, 0.45);
 }
 
 .anchor-pin {
@@ -2795,7 +2796,7 @@ body.resizing-sidebar {
   padding: var(--space-5);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   animation: dialog-in 160ms;
 }
@@ -3104,7 +3105,7 @@ body.auth-gate-open {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-md);
 }
 
 .auth-gate-mobile-brand {
@@ -3190,7 +3191,7 @@ body.auth-gate-open {
 }
 
 :root[data-theme="dark"] .auth-gate-brand::before {
-  background: rgba(129, 140, 248, 0.08);
+  background: rgba(147, 197, 253, 0.08);
 }
 
 :root[data-theme="dark"] .auth-gate-logo {
@@ -3398,9 +3399,10 @@ svg.rail-icon-theme {
 /* The popover reuses .presence-popover for position, surface and shadow; it
    only needs to be narrower and to lay its options out as a list. */
 /* The brand mark is a filled chip: in dark mode the bright accent would give
-   a white icon only 2.6:1, so it keeps the solid indigo used by primary buttons. */
+   a white icon only 2.6:1, so it keeps the solid brand blue used by primary
+   buttons. */
 :root[data-theme="dark"] .logo {
-  background: #4f46e5;
+  background: #2563eb;
   color: #fff;
 }
 
@@ -3475,7 +3477,7 @@ svg.rail-icon-theme {
 :root[data-theme="dark"] .editor-area {
   background-image: radial-gradient(
     900px 320px at 50% -8%,
-    rgba(129, 140, 248, 0.12),
+    rgba(147, 197, 253, 0.12),
     transparent 70%
   );
 }
@@ -3563,17 +3565,17 @@ svg.rail-icon-theme {
 
 /* Anchor flash: a brighter accent so it still reads against the dark canvas. */
 :root[data-theme="dark"] .anchor-flash {
-  background: rgba(129, 140, 248, 0.9);
+  background: rgba(147, 197, 253, 0.9);
 }
 
 :root[data-theme="dark"] .anchor-mark {
-  background: rgba(129, 140, 248, 0.55);
+  background: rgba(147, 197, 253, 0.55);
 }
 
 /* Comment cards carry a semantic left bar; the unresolved one is a light-theme
    literal and reads as mud on this background. */
 :root[data-theme="dark"] .comment {
-  border-left-color: rgba(129, 140, 248, 0.5);
+  border-left-color: rgba(147, 197, 253, 0.5);
 }
 
 :root[data-theme="dark"] .comment[data-resolved="true"] {
@@ -3593,19 +3595,19 @@ svg.rail-icon-theme {
 
 /* Filled controls. The dark accent is deliberately light so it can serve as
    text and borders; as a *fill* it cannot carry white text (about 2.6:1), so
-   the solid buttons keep the deeper #4f46e5 and the small chips flip to a dark
+   the solid buttons keep the deeper #2563eb and the small chips flip to a dark
    label instead. */
 :root[data-theme="dark"] .auth-btn-primary,
 :root[data-theme="dark"] .doc-btn-primary {
-  background: #4f46e5;
-  border-color: #4f46e5;
+  background: #2563eb;
+  border-color: #2563eb;
   color: #fff;
 }
 
 :root[data-theme="dark"] .auth-btn-primary:hover:not(:disabled),
 :root[data-theme="dark"] .doc-btn-primary:hover:not(:disabled) {
-  background: #4338ca;
-  border-color: #4338ca;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
 }
 
 :root[data-theme="dark"] .rail-badge,
