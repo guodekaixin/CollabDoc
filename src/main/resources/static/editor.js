@@ -78,6 +78,9 @@
   const docRoleEl = document.getElementById('doc-role');
   const docMessageEl = document.getElementById('doc-message');
 
+  const recentDocs = document.getElementById('recent-docs');
+  const recentDocsList = document.getElementById('recent-docs-list');
+
   const membersPanel = document.getElementById('members-panel');
   const membersList = document.getElementById('members-list');
   const grantForm = document.getElementById('grant-form');
@@ -132,6 +135,7 @@
   // reload keeps the session until the token expires (or the user logs out).
   const TOKEN_KEY = 'collabdoc.token';
   const USERNAME_KEY = 'collabdoc.username';
+  const RECENT_KEY_PREFIX = TOKEN_KEY.replace(/token$/, 'recentDocs') + '.';
 
   let authToken = '';
   let authUsername = '';
@@ -164,6 +168,99 @@
     } catch (error) {
       // Nothing else to do.
     }
+  }
+
+  // ---- Recent documents ---------------------------------------------------
+  //
+  // One list per account: the key is derived from the token key so the two
+  // stay in step, and the username suffix keeps accounts on one browser apart.
+  // The list only ever holds ids that a real role check accepted.
+
+  const RECENT_DOCS_MAX = 6;
+
+  function recentDocsKey() {
+    return RECENT_KEY_PREFIX + authUsername;
+  }
+
+  /** True for a usable document id: non-empty, short enough, no slash. */
+  function isRecentDocCandidate(value) {
+    if (typeof value !== 'string') {
+      return false;
+    }
+    const doc = value.trim();
+    return Boolean(doc) && doc.length <= 128 && doc.indexOf('/') === -1;
+  }
+
+  /** Stored ids, sanitised, de-duplicated and capped, newest first. */
+  function readRecentDocs() {
+    const raw = readStorage(recentDocsKey());
+    if (!raw) {
+      return [];
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      return [];
+    }
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const docs = [];
+    for (const item of parsed) {
+      if (!isRecentDocCandidate(item)) {
+        continue;
+      }
+      const doc = item.trim();
+      if (docs.indexOf(doc) === -1) {
+        docs.push(doc);
+      }
+      if (docs.length >= RECENT_DOCS_MAX) {
+        break;
+      }
+    }
+    return docs;
+  }
+
+  /** Records a document id only after a role check actually succeeded. */
+  function rememberRecentDoc(doc) {
+    if (!authToken || !authUsername || !isRecentDocCandidate(doc)) {
+      return;
+    }
+    const value = doc.trim();
+    const docs = readRecentDocs().filter(function (item) {
+      return item !== value;
+    });
+    docs.unshift(value);
+    writeStorage(recentDocsKey(), JSON.stringify(docs.slice(0, RECENT_DOCS_MAX)));
+    renderRecentDocs();
+  }
+
+  function renderRecentDocs() {
+    if (!recentDocs || !recentDocsList) {
+      return;
+    }
+    const docs = authToken ? readRecentDocs() : [];
+    if (!authToken || docs.length === 0) {
+      recentDocs.hidden = true;
+      recentDocsList.textContent = '';
+      return;
+    }
+    recentDocsList.textContent = '';
+    for (const doc of docs) {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'recent-doc';
+      button.dataset.doc = doc;
+      button.textContent = doc;
+      button.addEventListener('click', function () {
+        enterDoc(doc, { history: 'push' });
+      });
+      item.appendChild(button);
+      recentDocsList.appendChild(item);
+    }
+    recentDocs.hidden = false;
   }
 
   /**
@@ -440,6 +537,7 @@
       }
     }
     updateDocUi();
+    renderRecentDocs();
   }
 
   // ---- Auth gate ----------------------------------------------------------
@@ -911,6 +1009,7 @@
 
     if (role) {
       currentRole = role;
+      rememberRecentDoc(doc);
       accessDenied = false;
       updateDocUi();
       applyEditorPermission();
@@ -992,6 +1091,7 @@
     const role = body ? normalizeRole(body.role) : null;
     if (role) {
       currentRole = role;
+      rememberRecentDoc(doc);
       accessDenied = false;
       updateDocUi();
       applyEditorPermission();
