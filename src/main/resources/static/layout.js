@@ -136,9 +136,10 @@
 
   var dragging = false;
   var lastWidth = 0;
-  var shell = null;
   var activePointerId = null;
   var activeResizer = null;
+  var startX = 0;
+  var startWidth = 0;
 
   function viewportWidth() {
     return window.innerWidth || docEl.clientWidth || 0;
@@ -202,6 +203,13 @@
     event.preventDefault();
   }
 
+  function currentWidth() {
+    if (lastWidth) return lastWidth;
+    var declared = parseFloat(
+      window.getComputedStyle(docEl).getPropertyValue('--sidebar-width'));
+    return isFinite(declared) ? declared : DEFAULT_WIDTH;
+  }
+
   function savedWidth() {
     var saved = parseFloat(readStorage(WIDTH_KEY));
     return isFinite(saved) ? saved : null;
@@ -221,8 +229,9 @@
 
     var resizer = event.currentTarget;
     dragging = true;
+    startX = typeof event.clientX === 'number' ? event.clientX : 0;
+    startWidth = currentWidth();
     activeResizer = resizer;
-    shell = resizer.parentElement;
     resizer.classList.add('dragging');
     document.body.classList.add('resizing-sidebar');
 
@@ -239,9 +248,7 @@
   function moveDrag(event) {
     if (!dragging) return;
     if (typeof event.clientX !== 'number') return;
-
-    var left = shell ? shell.getBoundingClientRect().left : 0;
-    lastWidth = clampWidth(event.clientX - left);
+    lastWidth = clampWidth(startWidth + (event.clientX - startX));
     applyWidth(lastWidth);
   }
 
