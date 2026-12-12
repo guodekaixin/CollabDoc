@@ -91,6 +91,15 @@ flowchart LR
 - **actuator health + Prometheus 指标**：`/actuator/health` 与 `/actuator/prometheus` 暴露自定义协作指标。
 - **Docker Compose 部署**：`docker compose up -d` 启动应用与 MySQL。
 
+## 协作样式层
+
+- **行内样式**：粗体、斜体、下划线、字号 8-72、文字颜色 `#RRGGBB`。
+- **段落样式**：对齐 left/center/right/justify、首行缩进 0-4 em、段前/段后 0/4/8/12/16/24 px、行距 1-3。
+- **数据模型**：样式不进 `op_log` / `SYNC`；`char_style` 表按 `CharId` 锚定；同一 `(targetId, attr)` 按 LWW 比较 `(lamport, siteId)`。
+- **协议**：REST `GET/POST /api/docs/{docId}/styles`；WebSocket `STYLE_SET`（单条）与 `STYLE_BATCH`（单帧最多 500 条）。
+- **渲染**：正文由段落块 + 行内 `<span>` 组成；`editorPlainText()` 统一提取文本；VIEWER 只读且能查看样式；原生撤销已禁用，提示用版本历史恢复。
+- **已知限制**：样式随字符锚点，字符删除后 `char_style` 行保留为孤儿；空首段没有锚点；导入导出仍搁置，DOCX 样式保真尚未实现。
+
 ## 四条数据流
 
 ### 1. 本地编辑：零等待
