@@ -73,7 +73,7 @@
       menu.hidden = false;
       var w = Math.max(r.width, menu.offsetWidth);
       menu.style.width = w + 'px';
-      var left = Math.min(Math.max(8, r.right - w), Math.max(8, window.innerWidth - w - 8));
+      var left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - w - 8));
       var top = r.bottom + 6;
       if (top + menu.offsetHeight > window.innerHeight - 8) {
         top = Math.max(8, r.top - menu.offsetHeight - 6);
