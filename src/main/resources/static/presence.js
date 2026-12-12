@@ -307,27 +307,91 @@
     return -1;
   }
 
-  /**
-   * Maps a flat character offset to a DOM text position.  The editor renders
-   * styled runs as several text nodes, so editor.firstChild is no longer the
-   * whole document.
-   */
-  function textPositionAt(offset) {
-    var walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
-    var remaining = Math.max(0, offset);
+  /** Flat length of the editor text, including implicit paragraph breaks. */
+  function plainTextLength() {
+    try {
+      if (window.CollabDocBridge &&
+          typeof window.CollabDocBridge.getPlainText === 'function') {
+        var text = window.CollabDocBridge.getPlainText();
+        if (typeof text === 'string') {
+          return text.length;
+        }
+      }
+    } catch (error) {
+      // Fall back to the DOM text below.
+    }
+    return editor.textContent.length;
+  }
+
+  /** DOM position for `offset` characters into one top-level node. */
+  function positionInsideNode(node, offset) {
+    var limit = Math.max(0, offset);
+    if (node.nodeType === Node.TEXT_NODE) {
+      return {
+        node: node,
+        offset: Math.min(limit, node.textContent.length)
+      };
+    }
+    var walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null);
+    var remaining = limit;
     var last = null;
-    var node = walker.nextNode();
-    while (node) {
-      var length = node.textContent.length;
+    var textNode = walker.nextNode();
+    while (textNode) {
+      var length = textNode.textContent.length;
       if (remaining <= length) {
-        return { node: node, offset: remaining };
+        return { node: textNode, offset: remaining };
       }
       remaining -= length;
-      last = node;
-      node = walker.nextNode();
+      last = textNode;
+      textNode = walker.nextNode();
     }
     if (last) {
       return { node: last, offset: last.textContent.length };
+    }
+    return { node: node, offset: 0 };
+  }
+
+  /**
+   * Maps a flat character offset to a DOM text position.  editor.js owns the
+   * paragraph/blocks mapping and exposes it through the bridge; the local
+   * fallback repeats the same walk (blocks separated by one implicit '\n')
+   * for pages where editor.js did not boot.
+   */
+  function textPositionAt(offset) {
+    try {
+      if (window.CollabDocBridge &&
+          typeof window.CollabDocBridge.getTextPosition === 'function') {
+        var position = window.CollabDocBridge.getTextPosition(offset);
+        if (position && position.node) {
+          return position;
+        }
+      }
+    } catch (error) {
+      // Fall through to the DOM walk.
+    }
+
+    var target = Math.max(0, offset);
+    var nodes = editor.childNodes;
+    var current = 0;
+    var previousWasParagraph = false;
+    var last = null;
+    for (var i = 0; i < nodes.length; i += 1) {
+      var node = nodes[i];
+      var isParagraph = node.nodeType === Node.ELEMENT_NODE &&
+        node.getAttribute('data-paragraph') === '1';
+      if (isParagraph && previousWasParagraph) {
+        current += 1;
+      }
+      var length = (node.textContent || '').length;
+      if (target <= current + length) {
+        return positionInsideNode(node, target - current);
+      }
+      current += length;
+      last = { node: node, offset: length };
+      previousWasParagraph = isParagraph;
+    }
+    if (last) {
+      return positionInsideNode(last.node, last.offset);
     }
     return null;
   }
@@ -338,7 +402,7 @@
    * (hence the added scroll offsets).
    */
   function caretCoordinates(offset) {
-    var length = editor.textContent.length;
+    var length = plainTextLength();
     if (offset < 0 || offset >= length) {
       return null;
     }

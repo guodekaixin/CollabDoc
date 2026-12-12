@@ -1196,6 +1196,23 @@ body.resizing-sidebar {
     background-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
 }
 
+/* WO-STYLE-PHASE3: each '\n'-separated segment is one paragraph block.  The
+   break itself is implicit (no text node); margins come from paragraph.*
+   attributes applied as inline style, so the default must be zero. */
+.para-block {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Empty paragraphs still need a line box for the caret and margin spacing.
+   A zero-width space in a pseudo-element does not affect textContent. */
+.para-block:empty::after {
+  content: "\200B";
+}
+
 /* Focus while the surface is editable: a restrained left emphasis bar. */
 .editor[contenteditable="true"]:focus {
   box-shadow: inset 3px 0 0 var(--accent), var(--shadow);
@@ -4194,12 +4211,27 @@ svg.rail-icon-theme {
   margin-left: var(--space-1);
 }
 
+/* WO-STYLE-PHASE3: five paragraph selects share the toolbar.  They are
+   allowed to wrap but never to widen it; the labels ellipsize instead. */
+.style-control-para {
+  margin-left: var(--space-1);
+  max-width: 100%;
+}
+
 .style-toolbar .ui-select-trigger {
   padding: 5px 8px;
 }
 
 .style-toolbar .ui-select-label {
   max-width: 64px;
+}
+
+.style-toolbar .style-control-para .ui-select-trigger {
+  padding: 5px 6px;
+}
+
+.style-toolbar .style-control-para .ui-select-label {
+  max-width: 48px;
 }
 
 .style-control-color input[type="color"] {
@@ -4241,6 +4273,16 @@ svg.rail-icon-theme {
   .style-control-color input[type="color"] {
     width: 30px;
     height: 30px;
+  }
+
+  /* Keep five paragraph selects on a 390px page without overflowing: tighter
+     triggers and a shorter label still wrap rather than push the toolbar. */
+  .style-toolbar .style-control-para .ui-select-trigger {
+    padding: 4px 6px;
+  }
+
+  .style-toolbar .style-control-para .ui-select-label {
+    max-width: 36px;
   }
 }
 

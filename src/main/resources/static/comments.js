@@ -548,8 +548,14 @@
   function anchorSnapshot() {
     var snapshot = { ids: null, text: '' };
     try {
-      snapshot.text = editorEl ? String(editorEl.textContent || '') : '';
       var bridge = window.CollabDocBridge;
+      // WO-STYLE-PHASE3: editorPlainText() includes the implicit '\n' between
+      // paragraph blocks, so anchor indices line up with getVisibleIds().
+      if (bridge && typeof bridge.getPlainText === 'function') {
+        snapshot.text = String(bridge.getPlainText() || '');
+      } else {
+        snapshot.text = editorEl ? String(editorEl.textContent || '') : '';
+      }
       if (bridge && typeof bridge.getVisibleIds === 'function') {
         var ids = bridge.getVisibleIds();
         if (Array.isArray(ids)) {

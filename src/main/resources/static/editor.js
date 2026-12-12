@@ -61,6 +61,14 @@
   const styleSizeSelect = document.getElementById('style-size');
   const styleColorInput = document.getElementById('style-color');
 
+  // WO-STYLE-PHASE3: paragraph attribute toolbar.  ui-select.js wraps these
+  // native selects on boot; only the <select> ids are referenced here.
+  const paragraphAlignSelect = document.getElementById('paragraph-align');
+  const paragraphIndentSelect = document.getElementById('paragraph-indent');
+  const paragraphSpaceBeforeSelect = document.getElementById('paragraph-space-before');
+  const paragraphSpaceAfterSelect = document.getElementById('paragraph-space-after');
+  const paragraphLineHeightSelect = document.getElementById('paragraph-line-height');
+
   const authForm = document.getElementById('auth-form');
   const authFields = document.getElementById('auth-fields');
   const usernameInput = document.getElementById('auth-username');
@@ -141,6 +149,32 @@
     'paragraph.spaceAfter', 'paragraph.lineHeight'
   ]);
   const INLINE_STYLE_ATTRS = ['bold', 'italic', 'underline', 'fontSize', 'color'];
+
+  // WO-STYLE-PHASE3: paragraph attributes are anchored to the paragraph's
+  // first visible CharId.  The sets below are the only values that may reach
+  // an element's style="" (and the values the toolbar offers).
+  const PARAGRAPH_ALIGN_VALUES = new Set(['left', 'center', 'right', 'justify']);
+  const PARAGRAPH_INDENT_VALUES = new Set(['0', '1', '2', '3', '4']);
+  const PARAGRAPH_SPACE_VALUES = new Set(['0', '4', '8', '12', '16', '24']);
+  const PARAGRAPH_LINE_HEIGHT_VALUES = new Set(['1', '1.25', '1.5', '1.75', '2']);
+  // The wire protocol requires a non-empty value, so "默认" writes the
+  // attribute's neutral value instead of deleting the row.  1.75 matches the
+  // .editor base line-height.
+  const PARAGRAPH_DEFAULT_VALUES = {
+    'paragraph.align': 'left',
+    'paragraph.indent': '0',
+    'paragraph.spaceBefore': '0',
+    'paragraph.spaceAfter': '0',
+    'paragraph.lineHeight': '1.75'
+  };
+  // One select per paragraph attribute, in toolbar order.
+  const PARAGRAPH_CONTROLS = [
+    [paragraphAlignSelect, 'paragraph.align', PARAGRAPH_ALIGN_VALUES],
+    [paragraphIndentSelect, 'paragraph.indent', PARAGRAPH_INDENT_VALUES],
+    [paragraphSpaceBeforeSelect, 'paragraph.spaceBefore', PARAGRAPH_SPACE_VALUES],
+    [paragraphSpaceAfterSelect, 'paragraph.spaceAfter', PARAGRAPH_SPACE_VALUES],
+    [paragraphLineHeightSelect, 'paragraph.lineHeight', PARAGRAPH_LINE_HEIGHT_VALUES]
+  ];
   // Selection saved before a toolbar control steals focus (the native colour
   // picker and the custom select do).  Only consulted when the live selection
   // is no longer inside #editor.
@@ -486,7 +520,10 @@
       styleToolbar.setAttribute('aria-disabled', writable ? 'false' : 'true');
     }
     [styleBoldButton, styleItalicButton, styleUnderlineButton,
-      styleSizeSelect, styleColorInput].forEach(function (el) {
+      styleSizeSelect, styleColorInput,
+      paragraphAlignSelect, paragraphIndentSelect,
+      paragraphSpaceBeforeSelect, paragraphSpaceAfterSelect,
+      paragraphLineHeightSelect].forEach(function (el) {
       if (el) {
         el.disabled = !writable;
       }
@@ -1361,6 +1398,199 @@
     }
   }
 
+  // ---- Paragraph text model (WO-STYLE-PHASE3) ----------------------------
+  //
+  // #editor renders one <div data-paragraph="1"> per '\n'-separated segment.
+  // The separator itself is implicit: it is never a text node, but it is a
+  // real character in the CRDT.  editorPlainText() reconstructs the document
+  // text (and therefore its length) from the block structure, which keeps flat
+  // offsets aligned with visibleIds for diffing, carets and anchors.
+
+  /** True for one of the paragraph containers this editor generates. */
+  function isParagraphBlockNode(node) {
+    return node.nodeType === Node.ELEMENT_NODE &&
+      node.getAttribute('data-paragraph') === '1';
+  }
+
+  /**
+   * Top-level layout of #editor: each entry knows its start/end offset in the
+   * reconstructed plain text.  An implicit '\n' sits between two adjacent
+   * paragraph blocks, so a block after another one starts one character later.
+   */
+  function editorPlainLayout() {
+    const entries = [];
+    let position = 0;
+    let previousWasParagraph = false;
+    for (const node of editor.childNodes) {
+      const isParagraph = isParagraphBlockNode(node);
+      if (isParagraph && previousWasParagraph) {
+        position += 1;
+      }
+      const length = (node.textContent || '').length;
+      entries.push({
+        node: node,
+        isParagraph: isParagraph,
+        start: position,
+        end: position + length
+      });
+      position += length;
+      previousWasParagraph = isParagraph;
+    }
+    return { entries: entries, length: position };
+  }
+
+  /**
+   * The full document text represented by #editor.  Paragraph blocks are
+   * separated by one '\n'; other top-level nodes (a flattened text node, a
+   * legacy style run) contribute their text verbatim.
+   */
+  function editorPlainText() {
+    let text = '';
+    let previousWasParagraph = false;
+    for (const node of editor.childNodes) {
+      const isParagraph = isParagraphBlockNode(node);
+      if (isParagraph && previousWasParagraph) {
+        text += '\n';
+      }
+      text += node.textContent || '';
+      previousWasParagraph = isParagraph;
+    }
+    return text;
+  }
+
+  /**
+   * Flat plain-text offset for a DOM boundary inside #editor, measured with
+   * the same implicit-newline rules as editorPlainText().  Returns null when
+   * the boundary is outside the editor.
+   */
+  function plainTextOffsetOf(container, offset) {
+    if (!container) {
+      return null;
+    }
+    if (container !== editor && !editor.contains(container)) {
+      return null;
+    }
+    const layout = editorPlainLayout();
+    if (container === editor) {
+      if (offset < 0 || offset > editor.childNodes.length) {
+        return null;
+      }
+      if (offset >= layout.entries.length) {
+        return layout.length;
+      }
+      return layout.entries[offset].start;
+    }
+    let top = container;
+    while (top.parentNode && top.parentNode !== editor) {
+      top = top.parentNode;
+    }
+    if (top.parentNode !== editor) {
+      return null;
+    }
+    let entry = null;
+    for (const item of layout.entries) {
+      if (item.node === top) {
+        entry = item;
+        break;
+      }
+    }
+    if (!entry) {
+      return null;
+    }
+    if (container === top && top.nodeType === Node.TEXT_NODE) {
+      return entry.start +
+        Math.min(Math.max(offset, 0), (top.textContent || '').length);
+    }
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(top);
+      range.setEnd(container, offset);
+      return entry.start + range.toString().length;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /** Paragraph [start, end) range holding `offset` in a plain-text string. */
+  function paragraphBoundsAt(text, offset) {
+    const target = Math.max(0, Math.min(offset, text.length));
+    let start = 0;
+    for (let i = 0; i <= text.length; i += 1) {
+      if (i === text.length || text.charAt(i) === '\n') {
+        if (target <= i && target >= start) {
+          return { start: start, end: i };
+        }
+        start = i + 1;
+      }
+    }
+    return { start: text.length, end: text.length };
+  }
+
+  /**
+   * CharId a paragraph's attributes are stored on: its first visible
+   * character.  An empty paragraph uses the preceding '\n' character, so
+   * attributes survive a paragraph that currently has no text.  An empty
+   * first paragraph has neither and returns null.
+   */
+  function paragraphAnchorForText(text, offset) {
+    if (visibleIds.length !== text.length) {
+      return null;
+    }
+    const bounds = paragraphBoundsAt(text, offset);
+    if (bounds.start < bounds.end) {
+      return visibleIds[bounds.start] || null;
+    }
+    if (bounds.start > 0) {
+      return visibleIds[bounds.start - 1] || null;
+    }
+    return null;
+  }
+
+  function paragraphAnchorForOffset(offset) {
+    return paragraphAnchorForText(editorPlainText(), offset);
+  }
+
+  /** Raw paragraph.* values stored on `anchor` ('' when unset). */
+  function paragraphStyleOf(anchor) {
+    const style = {
+      align: '',
+      indent: '',
+      spaceBefore: '',
+      spaceAfter: '',
+      lineHeight: ''
+    };
+    if (!anchor) {
+      return style;
+    }
+    style.align = styleValueOf(anchor, 'paragraph.align');
+    style.indent = styleValueOf(anchor, 'paragraph.indent');
+    style.spaceBefore = styleValueOf(anchor, 'paragraph.spaceBefore');
+    style.spaceAfter = styleValueOf(anchor, 'paragraph.spaceAfter');
+    style.lineHeight = styleValueOf(anchor, 'paragraph.lineHeight');
+    return style;
+  }
+
+  /** CSS for a paragraph block; only whitelisted values are ever emitted. */
+  function cssTextForParagraph(style) {
+    const parts = [];
+    if (PARAGRAPH_ALIGN_VALUES.has(style.align)) {
+      parts.push('text-align:' + style.align);
+    }
+    if (PARAGRAPH_INDENT_VALUES.has(style.indent)) {
+      parts.push('text-indent:' + style.indent + 'em');
+    }
+    if (PARAGRAPH_SPACE_VALUES.has(style.spaceBefore)) {
+      parts.push('margin-top:' + style.spaceBefore + 'px');
+    }
+    if (PARAGRAPH_SPACE_VALUES.has(style.spaceAfter)) {
+      parts.push('margin-bottom:' + style.spaceAfter + 'px');
+    }
+    if (PARAGRAPH_LINE_HEIGHT_VALUES.has(style.lineHeight)) {
+      parts.push('line-height:' + style.lineHeight);
+    }
+    return parts.join(';');
+  }
+
   function resetDocument() {
     // New document (or a fresh open of the same one): start a new replica.
     // The Lamport clock restarts at 0, so the handshake asks the server for
@@ -1448,8 +1678,9 @@
   }
 
   /**
-   * Text offset of the caret inside #editor, measured in characters.  Returns
-   * null when the selection is not inside the editor.
+   * Text offset of the caret inside #editor, measured in characters of
+   * editorPlainText().  Returns null when the selection is not inside the
+   * editor.
    */
   function caretTextOffset() {
     const selection = window.getSelection();
@@ -1461,42 +1692,60 @@
     if (!node || (node !== editor && !editor.contains(node))) {
       return null;
     }
-    const before = document.createRange();
-    before.selectNodeContents(editor);
-    try {
-      before.setEnd(range.startContainer, range.startOffset);
-    } catch (error) {
-      return null;
-    }
-    return before.toString().length;
+    return plainTextOffsetOf(node, range.startOffset);
   }
 
-  /**
-   * Maps a flat character offset inside #editor to a DOM text position.
-   * The rendered document is a sequence of text nodes and style-run spans, so
-   * "the caret is in editor.firstChild at offset N" no longer holds.  A
-   * position at the very end returns the last text node's end; an empty
-   * editor returns (editor, 0).
-   */
-  function textPositionAt(offset) {
-    const target = Math.max(0, offset);
-    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
-    let remaining = target;
+  /** DOM position for `offset` characters into one top-level node's text. */
+  function positionInsideNode(node, offset) {
+    const limit = Math.max(0, offset);
+    if (node.nodeType === Node.TEXT_NODE) {
+      return {
+        node: node,
+        offset: Math.min(limit, node.textContent.length)
+      };
+    }
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null);
+    let remaining = limit;
     let last = null;
-    let node = walker.nextNode();
-    while (node) {
-      const length = node.textContent.length;
+    let textNode = walker.nextNode();
+    while (textNode) {
+      const length = textNode.textContent.length;
       if (remaining <= length) {
-        return { node: node, offset: remaining };
+        return { node: textNode, offset: remaining };
       }
       remaining -= length;
-      last = node;
-      node = walker.nextNode();
+      last = textNode;
+      textNode = walker.nextNode();
     }
     if (last) {
       return { node: last, offset: last.textContent.length };
     }
-    return { node: editor, offset: 0 };
+    // Empty paragraph block: the container itself is the only position.
+    return { node: node, offset: 0 };
+  }
+
+  /**
+   * Maps a flat character offset into editorPlainText() to a DOM position.
+   * The implicit '\n' between paragraph blocks has no text node, so a boundary
+   * offset resolves to the end of the preceding paragraph.  An end-of-text
+   * offset returns the last node's end; an empty editor returns (editor, 0).
+   */
+  function textPositionAt(offset) {
+    const target = Math.max(0, offset);
+    const layout = editorPlainLayout();
+    if (!layout.entries.length) {
+      return { node: editor, offset: 0 };
+    }
+    for (const entry of layout.entries) {
+      if (target < entry.start) {
+        continue;
+      }
+      if (target <= entry.end) {
+        return positionInsideNode(entry.node, target - entry.start);
+      }
+    }
+    const last = layout.entries[layout.entries.length - 1];
+    return positionInsideNode(last.node, last.end - last.start);
   }
 
   /** Flat [start, end) character offsets of the selection inside #editor. */
@@ -1513,14 +1762,11 @@
           !endContainer || (endContainer !== editor && !editor.contains(endContainer))) {
         return null;
       }
-      const startRange = document.createRange();
-      startRange.selectNodeContents(editor);
-      startRange.setEnd(startContainer, range.startOffset);
-      const endRange = document.createRange();
-      endRange.selectNodeContents(editor);
-      endRange.setEnd(endContainer, range.endOffset);
-      const start = startRange.toString().length;
-      const end = endRange.toString().length;
+      const start = plainTextOffsetOf(startContainer, range.startOffset);
+      const end = plainTextOffsetOf(endContainer, range.endOffset);
+      if (start === null || end === null) {
+        return null;
+      }
       return { start: Math.min(start, end), end: Math.max(start, end) };
     } catch (error) {
       return null;
@@ -1555,7 +1801,7 @@
     if (!selection) {
       return;
     }
-    const position = Math.max(0, Math.min(offset, editor.textContent.length));
+    const position = Math.max(0, Math.min(offset, editorPlainText().length));
     const target = textPositionAt(position);
     const range = document.createRange();
     range.setStart(target.node, target.offset);
@@ -1580,12 +1826,27 @@
    * Returns true when the DOM was rewritten; the caller must then wait for the
    * next input event before diffing, so the caret stays where the user left it.
    */
+  /** True when a paragraph block only holds text and our own style runs. */
+  function paragraphBlockIsClean(node) {
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE || isStyleRunNode(child)) {
+        continue;
+      }
+      return false;
+    }
+    return true;
+  }
+
   function normalizeEditorDom() {
     const nodes = editor.childNodes;
     let polluted = false;
     for (let i = 0; i < nodes.length; i += 1) {
       const node = nodes[i];
       if (node.nodeType === Node.TEXT_NODE || isStyleRunNode(node)) {
+        continue;
+      }
+      // WO-STYLE-PHASE3: paragraph blocks are legitimate top-level nodes.
+      if (isParagraphBlockNode(node) && paragraphBlockIsClean(node)) {
         continue;
       }
       polluted = true;
@@ -1595,10 +1856,10 @@
       return false;
     }
     const offset = caretTextOffset();
-    const text = editor.textContent;
+    const text = editorPlainText();
     editor.textContent = text;
     // If the text still matches the replica (nothing new was pasted in), the
-    // flattening lost style runs that are safe to rebuild right away.
+    // flattening lost paragraph/style structure that is safe to rebuild now.
     if (text === crdt.content()) {
       syncVisibleIds();
       renderStyledContent(text);
@@ -1621,9 +1882,10 @@
       return;
     }
 
-    // CRDT content is plain text with no newline normalisation, so
-    // textContent (not innerText) is the correct "current" side of the diff.
-    const current = editor.textContent;
+    // CRDT content is plain text with no newline normalisation, so the
+    // reconstructed block text (not innerText) is the correct "current" side
+    // of the diff: it restores the implicit '\n' between paragraph blocks.
+    const current = editorPlainText();
     if (current === renderedText) {
       refreshCharCount();
       return;
@@ -1808,49 +2070,69 @@
   }
 
   /**
-   * Rebuilds #editor from plain text plus a style table.  Consecutive
-   * characters with the same effective CSS share one
-   * `<span data-style-run="1">`; unstyled runs stay plain text nodes.
-   * editor.textContent remains byte-for-byte equal to `text`.
+   * Rebuilds #editor from plain text plus the style tables.  Each
+   * '\n'-separated segment becomes one `<div data-paragraph="1"
+   * class="para-block">`; the separator itself is never a text node.  Inside a
+   * block, consecutive characters with the same effective CSS share one
+   * `<span data-style-run="1">` and unstyled runs stay plain text nodes.
+   * editorPlainText() therefore stays byte-for-byte equal to `text`.
    */
   function renderStyledContent(text) {
     editor.textContent = '';
     if (!text) {
       return;
     }
-    if (visibleIds.length !== text.length) {
-      // The id map and the text disagree (a buffered operation is still
-      // pending); plain text is the only safe rendering and still correct.
-      editor.textContent = text;
-      return;
-    }
+    // The id map and the text can disagree while a buffered operation is
+    // pending.  Paragraph blocks are still rendered, but without inline spans
+    // or paragraph attributes (there is no CharId to anchor them to).
+    const inSync = visibleIds.length === text.length;
+    const segments = text.split('\n');
     const fragment = document.createDocumentFragment();
-    let runCss = null;
-    let runText = '';
-    function flushRun() {
-      if (!runText) {
-        return;
-      }
-      if (runCss) {
-        const span = document.createElement('span');
-        span.setAttribute('data-style-run', '1');
-        span.setAttribute('style', runCss);
-        span.textContent = runText;
-        fragment.appendChild(span);
-      } else {
-        fragment.appendChild(document.createTextNode(runText));
-      }
-      runText = '';
-    }
-    for (let i = 0; i < text.length; i += 1) {
-      const css = cssTextFor(inlineStyleOf(visibleIds[i]));
-      if (css !== runCss) {
+    let globalIndex = 0;
+    for (const segment of segments) {
+      const block = document.createElement('div');
+      block.setAttribute('data-paragraph', '1');
+      block.className = 'para-block';
+      if (inSync) {
+        const anchor = paragraphAnchorForText(text, globalIndex);
+        const paragraphCss = anchor
+          ? cssTextForParagraph(paragraphStyleOf(anchor))
+          : '';
+        if (paragraphCss) {
+          block.setAttribute('style', paragraphCss);
+        }
+        let runCss = null;
+        let runText = '';
+        function flushRun() {
+          if (!runText) {
+            return;
+          }
+          if (runCss) {
+            const span = document.createElement('span');
+            span.setAttribute('data-style-run', '1');
+            span.setAttribute('style', runCss);
+            span.textContent = runText;
+            block.appendChild(span);
+          } else {
+            block.appendChild(document.createTextNode(runText));
+          }
+          runText = '';
+        }
+        for (let i = 0; i < segment.length; i += 1) {
+          const css = cssTextFor(inlineStyleOf(visibleIds[globalIndex + i]));
+          if (css !== runCss) {
+            flushRun();
+            runCss = css;
+          }
+          runText += segment.charAt(i);
+        }
         flushRun();
-        runCss = css;
+      } else if (segment) {
+        block.textContent = segment;
       }
-      runText += text.charAt(i);
+      fragment.appendChild(block);
+      globalIndex += segment.length + 1;
     }
-    flushRun();
     editor.appendChild(fragment);
   }
 
@@ -1947,6 +2229,7 @@
     if (changed) {
       renderFromCrdtPreservingSelection();
       updateStyleToolbarState();
+      updateParagraphToolbarState();
     }
   }
 
@@ -2046,6 +2329,7 @@
     if (changed) {
       renderFromCrdtPreservingSelection();
       updateStyleToolbarState();
+      updateParagraphToolbarState();
     }
   }
 
@@ -2083,19 +2367,27 @@
     return ids;
   }
 
-  function syncStyleSizeLabel() {
-    if (!styleSizeSelect) {
+  /**
+   * ui-select.js owns the visible trigger; a programmatic .value change does
+   * not fire its own label sync, so mirror the selected option here.
+   */
+  function syncUiSelectLabel(select) {
+    if (!select) {
       return;
     }
-    const wrapper = styleSizeSelect.parentElement;
+    const wrapper = select.parentElement;
     if (!wrapper || !wrapper.classList.contains('ui-select')) {
       return;
     }
     const label = wrapper.querySelector('.ui-select-label');
-    const option = styleSizeSelect.options[styleSizeSelect.selectedIndex];
+    const option = select.options[select.selectedIndex];
     if (label) {
       label.textContent = option ? option.textContent.trim() : '';
     }
+  }
+
+  function syncStyleSizeLabel() {
+    syncUiSelectLabel(styleSizeSelect);
   }
 
   /**
@@ -2181,6 +2473,136 @@
       return styleValueOf(id, attr) === 'true';
     });
     applyStyleAttribute(attr, allSet ? 'false' : 'true');
+  }
+
+  // ---- Paragraph toolbar (WO-STYLE-PHASE3) --------------------------------
+
+  /**
+   * Paragraph commands act on the paragraph under the caret, so unlike
+   * selectionForStyle() a collapsed caret is valid.  The saved toolbar
+   * selection is the fallback for controls that move focus.
+   */
+  function selectionForParagraph() {
+    const live = captureSelectionOffsets();
+    if (live) {
+      return live;
+    }
+    if (toolbarSavedSelection) {
+      return toolbarSavedSelection;
+    }
+    return null;
+  }
+
+  /** Paragraph anchors covered by a flat [start, end) offset range. */
+  function paragraphAnchorsForOffsets(start, end) {
+    const text = editorPlainText();
+    if (visibleIds.length !== text.length) {
+      return [];
+    }
+    const anchors = [];
+    const seen = Object.create(null);
+    let bounds = { start: 0, end: 0 };
+    for (let i = 0; i <= text.length; i += 1) {
+      if (i !== text.length && text.charAt(i) !== '\n') {
+        continue;
+      }
+      bounds = { start: bounds.start, end: i };
+      const intersects = start === end
+        ? (start >= bounds.start && start <= bounds.end)
+        : (bounds.end > start && bounds.start < end) ||
+          (bounds.start === bounds.end && bounds.start >= start && bounds.start < end);
+      if (intersects) {
+        const anchor = paragraphAnchorForText(text, bounds.start);
+        if (anchor) {
+          const key = idKey(anchor);
+          if (!seen[key]) {
+            seen[key] = true;
+            anchors.push(anchor);
+          }
+        }
+      }
+      bounds = { start: i + 1, end: i + 1 };
+    }
+    return anchors;
+  }
+
+  /**
+   * The "默认" option has no wire representation (values are non-empty), so it
+   * writes the attribute's neutral value.  Unknown values are ignored.
+   */
+  function paragraphValueFor(attr, value) {
+    let allowed = null;
+    for (const control of PARAGRAPH_CONTROLS) {
+      if (control[1] === attr) {
+        allowed = control[2];
+        break;
+      }
+    }
+    if (allowed && allowed.has(value)) {
+      return value;
+    }
+    if (!value) {
+      return PARAGRAPH_DEFAULT_VALUES[attr] || null;
+    }
+    return null;
+  }
+
+  /** Mirrors the paragraph at the caret/selection onto the five selects. */
+  function updateParagraphToolbarState() {
+    const offsets = selectionForParagraph();
+    const anchors = offsets
+      ? paragraphAnchorsForOffsets(offsets.start, offsets.end)
+      : [];
+    for (const control of PARAGRAPH_CONTROLS) {
+      const select = control[0];
+      const attr = control[1];
+      const allowed = control[2];
+      if (!select) {
+        continue;
+      }
+      let value = '';
+      if (anchors.length) {
+        const first = styleValueOf(anchors[0], attr);
+        const shared = anchors.every(function (anchor) {
+          return styleValueOf(anchor, attr) === first;
+        });
+        value = shared ? first : '';
+      }
+      if (!allowed.has(value)) {
+        value = '';
+      }
+      if (select.value !== value) {
+        select.value = value;
+      }
+      syncUiSelectLabel(select);
+    }
+  }
+
+  function applyParagraphAttribute(attr, value) {
+    if (!canWrite()) {
+      return;
+    }
+    const offsets = selectionForParagraph();
+    if (!offsets) {
+      showToast('先把光标放到段落中', 'info');
+      return;
+    }
+    const ids = paragraphAnchorsForOffsets(offsets.start, offsets.end);
+    if (!ids.length) {
+      showToast('先把光标放到段落中', 'info');
+      return;
+    }
+    const normalized = paragraphValueFor(attr, value);
+    if (!normalized) {
+      return;
+    }
+    const ops = styleOpsForIds(ids, attr, normalized);
+    if (!commitStyleOps(ops)) {
+      return;
+    }
+    renderFromCrdtPreservingSelection();
+    updateStyleToolbarState();
+    updateParagraphToolbarState();
   }
 
   function moveCaretToEnd() {
@@ -2491,6 +2913,26 @@
   editor.addEventListener('paste', handlePaste);
   editor.addEventListener('drop', handleDrop);
 
+  // WO-STYLE-PHASE3: there is no undo stack.  Native undo would rewind the
+  // DOM while the CRDT keeps its history, so both entry points are blocked
+  // and the user is pointed at the version-history feature instead.
+  const UNDO_NOTICE = '暂不支持撤销，请用版本历史恢复';
+  function blockNativeUndo(event) {
+    event.preventDefault();
+    showToast(UNDO_NOTICE, 'info');
+  }
+  editor.addEventListener('keydown', function (event) {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey &&
+        typeof event.key === 'string' && event.key.toLowerCase() === 'z') {
+      blockNativeUndo(event);
+    }
+  });
+  editor.addEventListener('beforeinput', function (event) {
+    if (event.inputType === 'historyUndo') {
+      blockNativeUndo(event);
+    }
+  });
+
   // Style toolbar: capture-phase mousedown runs before the control takes
   // focus, so the selection is remembered for controls that move focus (the
   // native colour picker, the custom select popup).  Buttons additionally
@@ -2539,16 +2981,31 @@
     });
   }
 
+  // WO-STYLE-PHASE3: paragraph selects are wrapped by ui-select.js on boot.
+  // The change event still fires on the hidden native <select>.
+  PARAGRAPH_CONTROLS.forEach(function (control) {
+    const select = control[0];
+    const attr = control[1];
+    if (!select) {
+      return;
+    }
+    select.addEventListener('change', function () {
+      applyParagraphAttribute(attr, select.value);
+    });
+  });
+
   document.addEventListener('selectionchange', function () {
     const offsets = captureSelectionOffsets();
     if (offsets && offsets.start !== offsets.end) {
       toolbarSavedSelection = offsets;
     }
     updateStyleToolbarState();
+    updateParagraphToolbarState();
   });
 
   syncStyleToolbarPermission();
   updateStyleToolbarState();
+  updateParagraphToolbarState();
 
   authForm.addEventListener('submit', function (event) {
     event.preventDefault();
@@ -2663,7 +3120,7 @@
     if (offset < 0 || !editorArea) return null;
     // Style runs split the text into several nodes; a flat offset has to be
     // mapped to whichever node (and run) holds the character.
-    if (offset >= editor.textContent.length) return null;
+    if (offset >= editorPlainText().length) return null;
     const startPos = textPositionAt(offset);
     const endPos = textPositionAt(offset + 1);
     if (!startPos || !endPos ||
@@ -2871,6 +3328,21 @@
       return visibleIds.map(function (id) {
         return { lamport: id.lamport, siteId: id.siteId };
       });
+    },
+
+    // WO-STYLE-PHASE3: presence.js and comments.js measure the editor through
+    // these methods, so the implicit '\n' between paragraph blocks counts as
+    // one character exactly like it does for the diff.
+    getPlainText: function () {
+      return editorPlainText();
+    },
+
+    getCrdtContent: function () {
+      return crdt.content();
+    },
+
+    getTextPosition: function (offset) {
+      return textPositionAt(offset);
     }
   };
 })();

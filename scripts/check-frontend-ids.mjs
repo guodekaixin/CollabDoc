@@ -16,6 +16,8 @@ const REQUIRED = [
   'grant-role', 'grant-submit', 'grant-message',
   'style-toolbar', 'style-bold', 'style-italic', 'style-underline',
   'style-size', 'style-color',
+  'paragraph-align', 'paragraph-indent', 'paragraph-space-before',
+  'paragraph-space-after', 'paragraph-line-height',
 ];
 
 const present = new Set([...html.matchAll(/\bid\s*=\s*"([^"]+)"/g)].map(m => m[1]));
