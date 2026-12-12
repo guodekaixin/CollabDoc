@@ -52,6 +52,15 @@
   const errorEl = document.getElementById('status-error');
   const syncStatusEl = document.getElementById('sync-status');
 
+  // WO-STYLE-PHASE2: inline style toolbar.  Every lookup is null-guarded so an
+  // older index.html (or a stripped-down embed) still boots.
+  const styleToolbar = document.getElementById('style-toolbar');
+  const styleBoldButton = document.getElementById('style-bold');
+  const styleItalicButton = document.getElementById('style-italic');
+  const styleUnderlineButton = document.getElementById('style-underline');
+  const styleSizeSelect = document.getElementById('style-size');
+  const styleColorInput = document.getElementById('style-color');
+
   const authForm = document.getElementById('auth-form');
   const authFields = document.getElementById('auth-fields');
   const usernameInput = document.getElementById('auth-username');
@@ -115,6 +124,27 @@
   // Visible (non-tombstoned) character ids in document order.  Index i maps
   // the i-th character of the DOM text to its CharId.
   let visibleIds = [];
+
+  // WO-STYLE-PHASE2: character-anchored inline styles.  Key is
+  // "lamport|siteId" (the CharId), value maps attr -> winning write:
+  //   { bold: {value: "true", lamport: 7, siteId: "c-abc"} , ... }
+  // Merging is last-writer-wins on (lamport, siteId), mirroring StyleService.
+  const charStyles = new Map();
+  // Separate Lamport clock for style writes.  It must not advance the RGA
+  // clock: the handshake's lastLamport drives text SYNC, and an inflated value
+  // would make the server skip operations this replica has not seen yet.
+  let styleLamportClock = 0;
+  const STYLE_BATCH_MAX = 500;
+  const STYLE_ATTRS = new Set([
+    'bold', 'italic', 'underline', 'fontSize', 'color',
+    'paragraph.align', 'paragraph.indent', 'paragraph.spaceBefore',
+    'paragraph.spaceAfter', 'paragraph.lineHeight'
+  ]);
+  const INLINE_STYLE_ATTRS = ['bold', 'italic', 'underline', 'fontSize', 'color'];
+  // Selection saved before a toolbar control steals focus (the native colour
+  // picker and the custom select do).  Only consulted when the live selection
+  // is no longer inside #editor.
+  let toolbarSavedSelection = null;
 
   let currentDocId = '';
   let currentRole = null;
@@ -426,18 +456,41 @@
   function applyEditorPermission() {
     if (!authToken) {
       lockEditor('locked');
+      syncStyleToolbarPermission();
       return;
     }
     if (currentRole === ROLE_OWNER || currentRole === ROLE_EDITOR) {
       unlockEditor();
+      syncStyleToolbarPermission();
       return;
     }
     if (currentRole === ROLE_VIEWER) {
       lockEditor('viewer');
+      syncStyleToolbarPermission();
       return;
     }
     // Signed in, but this document is not shared with the user.
     lockEditor('blocked');
+    syncStyleToolbarPermission();
+  }
+
+  /**
+   * WO-STYLE-PHASE2: VIEWER (and locked/blocked) sessions may look at styles
+   * but must not operate the toolbar.  The native select is also hidden by
+   * ui-select.js, so the wrapper carries aria-disabled and CSS removes its
+   * pointer events.
+   */
+  function syncStyleToolbarPermission() {
+    const writable = canWrite();
+    if (styleToolbar) {
+      styleToolbar.setAttribute('aria-disabled', writable ? 'false' : 'true');
+    }
+    [styleBoldButton, styleItalicButton, styleUnderlineButton,
+      styleSizeSelect, styleColorInput].forEach(function (el) {
+      if (el) {
+        el.disabled = !writable;
+      }
+    });
   }
 
   function updateDocUi() {
@@ -538,6 +591,7 @@
     }
     updateDocUi();
     renderRecentDocs();
+    syncStyleToolbarPermission();
   }
 
   // ---- Auth gate ----------------------------------------------------------
@@ -1317,6 +1371,9 @@
     crdt = new window.RgaDocument(siteId);
     renderedText = '';
     visibleIds = [];
+    charStyles.clear();
+    styleLamportClock = 0;
+    toolbarSavedSelection = null;
     outbox.length = 0;
     editor.textContent = '';
     syncVisibleIds();
@@ -1414,42 +1471,139 @@
     return before.toString().length;
   }
 
-  /** Puts the caret `offset` characters into the (plain) editor text. */
+  /**
+   * Maps a flat character offset inside #editor to a DOM text position.
+   * The rendered document is a sequence of text nodes and style-run spans, so
+   * "the caret is in editor.firstChild at offset N" no longer holds.  A
+   * position at the very end returns the last text node's end; an empty
+   * editor returns (editor, 0).
+   */
+  function textPositionAt(offset) {
+    const target = Math.max(0, offset);
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
+    let remaining = target;
+    let last = null;
+    let node = walker.nextNode();
+    while (node) {
+      const length = node.textContent.length;
+      if (remaining <= length) {
+        return { node: node, offset: remaining };
+      }
+      remaining -= length;
+      last = node;
+      node = walker.nextNode();
+    }
+    if (last) {
+      return { node: last, offset: last.textContent.length };
+    }
+    return { node: editor, offset: 0 };
+  }
+
+  /** Flat [start, end) character offsets of the selection inside #editor. */
+  function captureSelectionOffsets() {
+    try {
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) {
+        return null;
+      }
+      const range = selection.getRangeAt(0);
+      const startContainer = range.startContainer;
+      const endContainer = range.endContainer;
+      if (!startContainer || (startContainer !== editor && !editor.contains(startContainer)) ||
+          !endContainer || (endContainer !== editor && !editor.contains(endContainer))) {
+        return null;
+      }
+      const startRange = document.createRange();
+      startRange.selectNodeContents(editor);
+      startRange.setEnd(startContainer, range.startOffset);
+      const endRange = document.createRange();
+      endRange.selectNodeContents(editor);
+      endRange.setEnd(endContainer, range.endOffset);
+      const start = startRange.toString().length;
+      const end = endRange.toString().length;
+      return { start: Math.min(start, end), end: Math.max(start, end) };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /** Restores a flat [start, end) selection across the rendered runs. */
+  function restoreSelection(start, end) {
+    const selection = window.getSelection();
+    if (!selection) {
+      return;
+    }
+    const startPos = textPositionAt(start);
+    const endPos = textPositionAt(end);
+    if (!startPos || !endPos) {
+      return;
+    }
+    const range = document.createRange();
+    try {
+      range.setStart(startPos.node, startPos.offset);
+      range.setEnd(endPos.node, endPos.offset);
+    } catch (error) {
+      return;
+    }
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  /** Puts the caret `offset` characters into the rendered editor text. */
   function restoreCaretAt(offset) {
     const selection = window.getSelection();
     if (!selection) {
       return;
     }
     const position = Math.max(0, Math.min(offset, editor.textContent.length));
+    const target = textPositionAt(position);
     const range = document.createRange();
-    if (editor.firstChild && editor.firstChild.nodeType === Node.TEXT_NODE) {
-      range.setStart(editor.firstChild, position);
-    } else {
-      range.setStart(editor, 0);
-    }
+    range.setStart(target.node, target.offset);
     range.collapse(true);
     selection.removeAllRanges();
     selection.addRange(range);
   }
 
+  /** True for a span this editor generated as a style run. */
+  function isStyleRunNode(node) {
+    return node.nodeType === Node.ELEMENT_NODE &&
+      node.tagName === 'SPAN' &&
+      node.getAttribute('data-style-run') === '1';
+  }
+
   /**
    * Repairs a polluted editor DOM.  A rich-text paste (from before this
    * handler existed, or a browser that ignores the paste hook) or a non-text
-   * drop can leave <div>/<span>/<img> nodes behind, but the diff, visibleIds
-   * mapping and anchorAtCaret() all assume exactly one text node.
+   * drop can leave <div>/<span>/<img> nodes behind.  Our own style-run spans
+   * are legitimate; everything else is flattened back to text.
    *
    * Returns true when the DOM was rewritten; the caller must then wait for the
    * next input event before diffing, so the caret stays where the user left it.
    */
   function normalizeEditorDom() {
     const nodes = editor.childNodes;
-    if (nodes.length === 0 ||
-        (nodes.length === 1 && nodes[0].nodeType === Node.TEXT_NODE)) {
+    let polluted = false;
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i];
+      if (node.nodeType === Node.TEXT_NODE || isStyleRunNode(node)) {
+        continue;
+      }
+      polluted = true;
+      break;
+    }
+    if (!polluted) {
       return false;
     }
     const offset = caretTextOffset();
     const text = editor.textContent;
     editor.textContent = text;
+    // If the text still matches the replica (nothing new was pasted in), the
+    // flattening lost style runs that are safe to rebuild right away.
+    if (text === crdt.content()) {
+      syncVisibleIds();
+      renderStyledContent(text);
+      renderedText = text;
+    }
     if (offset !== null) {
       restoreCaretAt(offset);
     }
@@ -1491,13 +1645,59 @@
       return;
     }
 
+    // New characters inherit the inline style of the character they were
+    // inserted after.  Generated before renderedText changes, because the
+    // refId lookup reads visibleIds/charStyles only.
+    const styleOps = inheritedStyleOps(operations);
+
     // Local edits are already in the CRDT; do not re-render the DOM here or
     // the caret would jump.  Only persist the diff baseline and broadcast.
     renderedText = current;
     for (const operation of operations) {
       sendOperation(operation);
     }
+    if (styleOps.length) {
+      // Apply locally first so the re-render below paints the inherited style,
+      // then push the batch.  The selection is restored around the new text.
+      for (const op of styleOps) {
+        mergeStyleOp(op);
+      }
+      sendStyleOps(styleOps);
+      renderFromCrdtPreservingSelection();
+    }
     refreshCharCount();
+  }
+
+  /**
+   * Style operations for the characters an edit just inserted.  The whole
+   * inserted run inherits the effective style at the change point, taken from
+   * the first INSERT's refId.  A run inserted into bold text therefore stays
+   * bold without each paste chunk having to be examined separately.
+   */
+  function inheritedStyleOps(operations) {
+    const firstInsert = operations.find(function (op) {
+      return op.type === 'INSERT';
+    });
+    if (!firstInsert || !firstInsert.refId) {
+      return [];
+    }
+    const inherited = inlineStyleOf(firstInsert.refId);
+    const attrs = INLINE_STYLE_ATTRS.filter(function (attr) {
+      return Object.prototype.hasOwnProperty.call(inherited, attr);
+    });
+    if (!attrs.length) {
+      return [];
+    }
+    const ops = [];
+    for (const operation of operations) {
+      if (operation.type !== 'INSERT') {
+        continue;
+      }
+      for (const attr of attrs) {
+        ops.push(makeStyleOp(operation.targetId, attr, inherited[attr]));
+      }
+    }
+    return ops;
   }
 
   /**
@@ -1552,13 +1752,435 @@
     renderFromCrdt();
   }
 
+  // ---- Inline style model (WO-STYLE-PHASE2) -------------------------------
+
+  function idKey(id) {
+    return id.lamport + '|' + id.siteId;
+  }
+
+  function styleEntryFor(id) {
+    return charStyles.get(idKey(id)) || null;
+  }
+
+  /** Raw winning value for one (character, attribute), or ''. */
+  function styleValueOf(id, attr) {
+    const entry = styleEntryFor(id);
+    return entry && entry[attr] ? entry[attr].value : '';
+  }
+
+  /**
+   * The inline attributes currently set on a character.  Only attributes that
+   * were actually written appear; a stored "false" is kept so that inserting
+   * after an explicitly non-bold character can inherit that fact.
+   */
+  function inlineStyleOf(id) {
+    const entry = styleEntryFor(id);
+    const style = {};
+    if (!entry) {
+      return style;
+    }
+    for (const attr of INLINE_STYLE_ATTRS) {
+      if (entry[attr]) {
+        style[attr] = entry[attr].value;
+      }
+    }
+    return style;
+  }
+
+  /** CSS for a style map; values are re-validated before reaching style="". */
+  function cssTextFor(style) {
+    const parts = [];
+    if (style.bold === 'true') parts.push('font-weight:700');
+    if (style.italic === 'true') parts.push('font-style:italic');
+    if (style.underline === 'true') parts.push('text-decoration:underline');
+    if (typeof style.fontSize === 'string' &&
+        /^\d+(\.\d+)?$/.test(style.fontSize)) {
+      const size = Number(style.fontSize);
+      if (size >= 8 && size <= 72) {
+        parts.push('font-size:' + style.fontSize + 'px');
+      }
+    }
+    if (typeof style.color === 'string' &&
+        /^#[0-9a-fA-F]{6}$/.test(style.color)) {
+      parts.push('color:' + style.color);
+    }
+    return parts.join(';');
+  }
+
+  /**
+   * Rebuilds #editor from plain text plus a style table.  Consecutive
+   * characters with the same effective CSS share one
+   * `<span data-style-run="1">`; unstyled runs stay plain text nodes.
+   * editor.textContent remains byte-for-byte equal to `text`.
+   */
+  function renderStyledContent(text) {
+    editor.textContent = '';
+    if (!text) {
+      return;
+    }
+    if (visibleIds.length !== text.length) {
+      // The id map and the text disagree (a buffered operation is still
+      // pending); plain text is the only safe rendering and still correct.
+      editor.textContent = text;
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    let runCss = null;
+    let runText = '';
+    function flushRun() {
+      if (!runText) {
+        return;
+      }
+      if (runCss) {
+        const span = document.createElement('span');
+        span.setAttribute('data-style-run', '1');
+        span.setAttribute('style', runCss);
+        span.textContent = runText;
+        fragment.appendChild(span);
+      } else {
+        fragment.appendChild(document.createTextNode(runText));
+      }
+      runText = '';
+    }
+    for (let i = 0; i < text.length; i += 1) {
+      const css = cssTextFor(inlineStyleOf(visibleIds[i]));
+      if (css !== runCss) {
+        flushRun();
+        runCss = css;
+      }
+      runText += text.charAt(i);
+    }
+    flushRun();
+    editor.appendChild(fragment);
+  }
+
   function renderFromCrdt() {
+    const offsets = captureSelectionOffsets();
     const text = crdt.content();
-    editor.textContent = text;
-    renderedText = text;
     syncVisibleIds();
+    renderStyledContent(text);
+    renderedText = text;
     refreshCharCount();
-    moveCaretToEnd();
+    // A remote text frame must not yank the local caret to the end.  Restore
+    // the flat offsets when the selection lived inside the editor; fall back
+    // to the old behaviour only when it was elsewhere.
+    if (offsets) {
+      restoreSelection(offsets.start, offsets.end);
+    } else {
+      moveCaretToEnd();
+    }
+  }
+
+  /**
+   * Re-renders without losing the caret or the selection.  Remote style
+   * frames and local style edits use this: the flat offsets survive the DOM
+   * rewrite, including when the runs around them change.
+   */
+  function renderFromCrdtPreservingSelection() {
+    const offsets = captureSelectionOffsets();
+    const text = crdt.content();
+    syncVisibleIds();
+    renderStyledContent(text);
+    renderedText = text;
+    refreshCharCount();
+    if (offsets) {
+      restoreSelection(offsets.start, offsets.end);
+    }
+  }
+
+  // ---- Style operations ---------------------------------------------------
+
+  /** LWW merge of one wire StyleOp; true when the local table changed. */
+  function mergeStyleOp(op) {
+    if (!op || typeof op !== 'object') {
+      return false;
+    }
+    const attr = op.attr;
+    if (typeof attr !== 'string' || !STYLE_ATTRS.has(attr)) {
+      return false;
+    }
+    const value = op.value;
+    if (typeof value !== 'string' || value.length === 0 || value.length > 64) {
+      return false;
+    }
+    const targetLamport = Number(op.targetLamport);
+    const lamport = Number(op.lamport);
+    if (!Number.isInteger(targetLamport) || targetLamport < 0 ||
+        !Number.isInteger(lamport) || lamport < 0 ||
+        typeof op.targetSiteId !== 'string' || !op.targetSiteId ||
+        typeof op.siteId !== 'string' || !op.siteId) {
+      return false;
+    }
+
+    const key = targetLamport + '|' + op.targetSiteId;
+    let entry = charStyles.get(key);
+    if (!entry) {
+      entry = Object.create(null);
+      charStyles.set(key, entry);
+    }
+    const existing = entry[attr];
+    if (existing) {
+      const newer = lamport > existing.lamport ||
+        (lamport === existing.lamport && op.siteId > existing.siteId);
+      if (!newer) {
+        return false;
+      }
+    }
+    entry[attr] = { value: value, lamport: lamport, siteId: op.siteId };
+    if (lamport > styleLamportClock) {
+      styleLamportClock = lamport;
+    }
+    return true;
+  }
+
+  /** Applies one or more remote style operations without moving the caret. */
+  function applyRemoteStyleOps(ops) {
+    if (!Array.isArray(ops)) {
+      return;
+    }
+    let changed = false;
+    for (const op of ops) {
+      if (mergeStyleOp(op)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      renderFromCrdtPreservingSelection();
+      updateStyleToolbarState();
+    }
+  }
+
+  /** Builds one local write; lamport is this replica's style clock. */
+  function makeStyleOp(id, attr, value) {
+    styleLamportClock += 1;
+    return {
+      docId: currentDocId,
+      targetLamport: id.lamport,
+      targetSiteId: id.siteId,
+      attr: attr,
+      value: String(value),
+      lamport: styleLamportClock,
+      siteId: siteId
+    };
+  }
+
+  function sendStyleBatch(batch) {
+    const payload = JSON.stringify({ type: 'STYLE_BATCH', ops: batch });
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(payload);
+    } else {
+      outbox.push(payload);
+    }
+  }
+
+  /** Chunks at 500 operations per frame, the server's batch limit. */
+  function sendStyleOps(ops) {
+    for (let i = 0; i < ops.length; i += STYLE_BATCH_MAX) {
+      sendStyleBatch(ops.slice(i, i + STYLE_BATCH_MAX));
+    }
+  }
+
+  /** All style writes the selection still needs for one attribute/value. */
+  function styleOpsForIds(ids, attr, value) {
+    const ops = [];
+    for (const id of ids) {
+      if (styleValueOf(id, attr) === value) {
+        continue;
+      }
+      ops.push(makeStyleOp(id, attr, value));
+    }
+    return ops;
+  }
+
+  /** Applies locally first, then sends; returns the number of writes. */
+  function commitStyleOps(ops) {
+    if (!ops.length) {
+      return 0;
+    }
+    for (const op of ops) {
+      mergeStyleOp(op);
+    }
+    sendStyleOps(ops);
+    return ops.length;
+  }
+
+  /**
+   * Fetches the authoritative style table after (re)connecting.  STYLE ops do
+   * not join op_log/SYNC, so this whole-table pull is the recovery path after
+   * a reconnect and the initial load after a page refresh.
+   */
+  async function loadStyles(epoch) {
+    if (!authToken || !currentDocId) {
+      return;
+    }
+    const doc = currentDocId;
+    const token = authToken;
+    let response;
+    try {
+      response = await fetch('/api/docs/' + encodeURIComponent(doc) + '/styles', {
+        headers: authHeaders(),
+        cache: 'no-store'
+      });
+    } catch (error) {
+      return;
+    }
+    if (epoch !== accessEpoch || doc !== currentDocId || token !== authToken) {
+      return;
+    }
+    if (!response.ok) {
+      return;
+    }
+    const body = await readJson(response);
+    if (epoch !== accessEpoch || doc !== currentDocId || token !== authToken) {
+      return;
+    }
+    if (!Array.isArray(body)) {
+      return;
+    }
+    let changed = false;
+    for (const op of body) {
+      if (mergeStyleOp(op)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      renderFromCrdtPreservingSelection();
+      updateStyleToolbarState();
+    }
+  }
+
+  // ---- Style toolbar ------------------------------------------------------
+
+  /** Flat selection offsets the toolbar should act on, or null. */
+  function selectionForStyle() {
+    const live = captureSelectionOffsets();
+    if (live) {
+      // An explicit collapsed caret inside the editor wins over a stale saved
+      // range: the toolbar then reports "select text first" instead of acting
+      // on a selection the user has already left.
+      return live.start === live.end ? null : live;
+    }
+    if (toolbarSavedSelection &&
+        toolbarSavedSelection.start !== toolbarSavedSelection.end) {
+      return toolbarSavedSelection;
+    }
+    return null;
+  }
+
+  /** CharIds covered by the current (or saved) non-empty selection. */
+  function selectedCharIds() {
+    const offsets = selectionForStyle();
+    if (!offsets) {
+      return [];
+    }
+    const ids = [];
+    const end = Math.min(offsets.end, visibleIds.length);
+    for (let i = offsets.start; i < end; i += 1) {
+      if (visibleIds[i]) {
+        ids.push(visibleIds[i]);
+      }
+    }
+    return ids;
+  }
+
+  function syncStyleSizeLabel() {
+    if (!styleSizeSelect) {
+      return;
+    }
+    const wrapper = styleSizeSelect.parentElement;
+    if (!wrapper || !wrapper.classList.contains('ui-select')) {
+      return;
+    }
+    const label = wrapper.querySelector('.ui-select-label');
+    const option = styleSizeSelect.options[styleSizeSelect.selectedIndex];
+    if (label) {
+      label.textContent = option ? option.textContent.trim() : '';
+    }
+  }
+
+  /**
+   * Mirrors the selection's effective state onto the controls: pressed
+   * buttons, one shared font size, one shared colour.  A mixed selection
+   * shows an empty font size.
+   */
+  function updateStyleToolbarState() {
+    if (!styleToolbar) {
+      return;
+    }
+    const ids = selectedCharIds();
+    const toggles = [
+      ['bold', styleBoldButton],
+      ['italic', styleItalicButton],
+      ['underline', styleUnderlineButton]
+    ];
+    for (const pair of toggles) {
+      const attr = pair[0];
+      const button = pair[1];
+      if (!button) {
+        continue;
+      }
+      let pressed = false;
+      if (ids.length) {
+        pressed = ids.every(function (id) {
+          return styleValueOf(id, attr) === 'true';
+        });
+      }
+      button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    }
+
+    if (styleSizeSelect) {
+      let size = '';
+      if (ids.length) {
+        const first = styleValueOf(ids[0], 'fontSize');
+        const shared = ids.every(function (id) {
+          return styleValueOf(id, 'fontSize') === first;
+        });
+        size = shared ? first : '';
+      }
+      if (styleSizeSelect.value !== size) {
+        styleSizeSelect.value = size;
+      }
+      syncStyleSizeLabel();
+    }
+
+    if (styleColorInput && ids.length) {
+      const first = styleValueOf(ids[0], 'color');
+      const shared = ids.every(function (id) {
+        return styleValueOf(id, 'color') === first;
+      });
+      if (shared && /^#[0-9a-fA-F]{6}$/.test(first)) {
+        styleColorInput.value = first.toLowerCase();
+      }
+    }
+  }
+
+  function applyStyleAttribute(attr, value) {
+    if (!canWrite()) {
+      return;
+    }
+    const ids = selectedCharIds();
+    if (!ids.length) {
+      showToast('先选中文字', 'info');
+      return;
+    }
+    const ops = styleOpsForIds(ids, attr, value);
+    if (!commitStyleOps(ops)) {
+      return;
+    }
+    renderFromCrdtPreservingSelection();
+    updateStyleToolbarState();
+  }
+
+  function toggleStyleAttribute(attr) {
+    const ids = selectedCharIds();
+    if (!ids.length) {
+      showToast('先选中文字', 'info');
+      return;
+    }
+    const allSet = ids.every(function (id) {
+      return styleValueOf(id, attr) === 'true';
+    });
+    applyStyleAttribute(attr, allSet ? 'false' : 'true');
   }
 
   function moveCaretToEnd() {
@@ -1626,6 +2248,9 @@
       case 'WELCOME':
         clearError();
         setConnectionState('online', '已连接');
+        // Styles are not part of the Operation/SYNC stream; pull the whole
+        // table now (and after every reconnect) so reloads keep their styles.
+        void loadStyles(accessEpoch);
         if (!currentRole && roleNeedsConfirmation) {
           roleNeedsConfirmation = false;
           // The handshake only succeeds for an unclaimed document if it gave
@@ -1646,6 +2271,13 @@
       case 'DELETE':
         // Broadcast of another client's operation.
         applyRemoteOperation(message);
+        break;
+      case 'STYLE_SET':
+        // Legacy single-op frame: the message itself is the StyleOp.
+        applyRemoteStyleOps([message]);
+        break;
+      case 'STYLE_BATCH':
+        applyRemoteStyleOps(message.ops);
         break;
       case 'ERROR':
         setConnectionState('error', '服务端错误');
@@ -1859,6 +2491,65 @@
   editor.addEventListener('paste', handlePaste);
   editor.addEventListener('drop', handleDrop);
 
+  // Style toolbar: capture-phase mousedown runs before the control takes
+  // focus, so the selection is remembered for controls that move focus (the
+  // native colour picker, the custom select popup).  Buttons additionally
+  // preventDefault so the browser never collapses the selection on click.
+  function rememberToolbarSelection() {
+    const offsets = captureSelectionOffsets();
+    if (offsets) {
+      toolbarSavedSelection = offsets;
+    }
+  }
+
+  if (styleToolbar) {
+    styleToolbar.addEventListener('mousedown', rememberToolbarSelection, true);
+  }
+
+  [
+    [styleBoldButton, 'bold'],
+    [styleItalicButton, 'italic'],
+    [styleUnderlineButton, 'underline']
+  ].forEach(function (pair) {
+    const button = pair[0];
+    const attr = pair[1];
+    if (!button) {
+      return;
+    }
+    button.addEventListener('mousedown', function (event) {
+      event.preventDefault();
+    });
+    button.addEventListener('click', function () {
+      toggleStyleAttribute(attr);
+    });
+  });
+
+  if (styleSizeSelect) {
+    styleSizeSelect.addEventListener('change', function () {
+      const value = styleSizeSelect.value;
+      if (value) {
+        applyStyleAttribute('fontSize', value);
+      }
+    });
+  }
+
+  if (styleColorInput) {
+    styleColorInput.addEventListener('change', function () {
+      applyStyleAttribute('color', styleColorInput.value);
+    });
+  }
+
+  document.addEventListener('selectionchange', function () {
+    const offsets = captureSelectionOffsets();
+    if (offsets && offsets.start !== offsets.end) {
+      toolbarSavedSelection = offsets;
+    }
+    updateStyleToolbarState();
+  });
+
+  syncStyleToolbarPermission();
+  updateStyleToolbarState();
+
   authForm.addEventListener('submit', function (event) {
     event.preventDefault();
     submitAuth(authMode);
@@ -1970,14 +2661,20 @@
     }
     const offset = visibleIndexFor(anchor);
     if (offset < 0 || !editorArea) return null;
-    const textNode = editor.firstChild;
-    if (!textNode || textNode.nodeType !== Node.TEXT_NODE) return null;
-    const length = textNode.textContent.length;
-    if (offset >= length) return null;
+    // Style runs split the text into several nodes; a flat offset has to be
+    // mapped to whichever node (and run) holds the character.
+    if (offset >= editor.textContent.length) return null;
+    const startPos = textPositionAt(offset);
+    const endPos = textPositionAt(offset + 1);
+    if (!startPos || !endPos ||
+        startPos.node.nodeType !== Node.TEXT_NODE ||
+        endPos.node.nodeType !== Node.TEXT_NODE) {
+      return null;
+    }
     const range = document.createRange();
     try {
-      range.setStart(textNode, offset);
-      range.setEnd(textNode, offset + 1);
+      range.setStart(startPos.node, startPos.offset);
+      range.setEnd(endPos.node, endPos.offset);
     } catch (error) {
       return null;
     }
@@ -2079,20 +2776,15 @@
         return null;
       }
 
-      const range = selection.getRangeAt(0);
-      const node = range.startContainer;
+      const node = selection.getRangeAt(0).startContainer;
       if (!node || (node !== editor && !editor.contains(node))) {
         return null;
       }
 
-      let offset;
-      if (node === editor) {
-        // Element-level range: offset is a child index.  With the single text
-        // node this is either before the text (start) or after it (end).
-        offset = range.startOffset === 0 ? 0 : editor.textContent.length;
-      } else if (node.nodeType === 3) {
-        offset = range.startOffset;
-      } else {
+      // caretTextOffset() measures a flat character offset, so it stays
+      // correct when style runs split the document into several text nodes.
+      const offset = caretTextOffset();
+      if (offset === null) {
         return null;
       }
 

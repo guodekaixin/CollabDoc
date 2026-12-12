@@ -14,6 +14,8 @@ const REQUIRED = [
   'rail-presence', 'presence-toggle', 'rail-presence-avatars',
   'editor', 'members-panel', 'members-list', 'grant-form', 'grant-username',
   'grant-role', 'grant-submit', 'grant-message',
+  'style-toolbar', 'style-bold', 'style-italic', 'style-underline',
+  'style-size', 'style-color',
 ];
 
 const present = new Set([...html.matchAll(/\bid\s*=\s*"([^"]+)"/g)].map(m => m[1]));

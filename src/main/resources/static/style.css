@@ -4119,3 +4119,133 @@ svg.rail-icon-theme {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* --------------------------------------------------------------------------
+   WO-STYLE-PHASE2 - inline style toolbar
+   Sits in .editor-area directly above the writing card and shares its
+   measure. Tokens only: no new colour system. Controls wrap on narrow
+   screens instead of widening the page.
+   -------------------------------------------------------------------------- */
+
+.style-toolbar {
+  width: 100%;
+  max-width: 720px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-xs);
+}
+
+.style-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.style-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.style-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.style-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+}
+
+.style-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.style-control {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.style-control-size {
+  margin-left: var(--space-1);
+}
+
+.style-toolbar .ui-select-trigger {
+  padding: 5px 8px;
+}
+
+.style-toolbar .ui-select-label {
+  max-width: 64px;
+}
+
+.style-control-color input[type="color"] {
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.style-control-color input[type="color"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.style-control-color input[type="color"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ui-select keeps the native select hidden behind a button; disabling the
+   select alone would leave that button live for a VIEWER. */
+.style-toolbar[aria-disabled="true"] .ui-select-trigger {
+  pointer-events: none;
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .style-toolbar {
+    gap: 6px;
+    padding: 6px;
+    margin-bottom: var(--space-2);
+  }
+
+  .style-btn,
+  .style-control-color input[type="color"] {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+@media print {
+  .style-toolbar {
+    display: none !important;
+  }
+}

@@ -308,24 +308,50 @@
   }
 
   /**
+   * Maps a flat character offset to a DOM text position.  The editor renders
+   * styled runs as several text nodes, so editor.firstChild is no longer the
+   * whole document.
+   */
+  function textPositionAt(offset) {
+    var walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
+    var remaining = Math.max(0, offset);
+    var last = null;
+    var node = walker.nextNode();
+    while (node) {
+      var length = node.textContent.length;
+      if (remaining <= length) {
+        return { node: node, offset: remaining };
+      }
+      remaining -= length;
+      last = node;
+      node = walker.nextNode();
+    }
+    if (last) {
+      return { node: last, offset: last.textContent.length };
+    }
+    return null;
+  }
+
+  /**
    * Viewport-independent coordinates for the character at `offset`, relative
    * to .editor-area's padding box and expressed in scrollable-content space
    * (hence the added scroll offsets).
    */
   function caretCoordinates(offset) {
-    var textNode = editor.firstChild;
-    if (!textNode || textNode.nodeType !== 3) {
+    var length = editor.textContent.length;
+    if (offset < 0 || offset >= length) {
       return null;
     }
-    var length = textNode.textContent.length;
-    if (offset < 0 || offset >= length) {
+    var startPos = textPositionAt(offset);
+    var endPos = textPositionAt(offset + 1);
+    if (!startPos || !endPos) {
       return null;
     }
 
     var range = document.createRange();
     try {
-      range.setStart(textNode, offset);
-      range.setEnd(textNode, Math.min(offset + 1, length));
+      range.setStart(startPos.node, startPos.offset);
+      range.setEnd(endPos.node, endPos.offset);
     } catch (error) {
       return null;
     }

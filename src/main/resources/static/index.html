@@ -436,6 +436,30 @@
        title="拖拽调整宽度，双击恢复默认；聚焦后可用左右方向键调整"></div>
 
     <main class="editor-area">
+      <div id="style-toolbar" class="style-toolbar" role="toolbar" aria-label="文字样式"
+           aria-disabled="true">
+        <button id="style-bold" class="style-btn" type="button" aria-pressed="false"
+                title="粗体" aria-label="粗体"><span aria-hidden="true"><b>B</b></span></button>
+        <button id="style-italic" class="style-btn" type="button" aria-pressed="false"
+                title="斜体" aria-label="斜体"><span aria-hidden="true"><i>I</i></span></button>
+        <button id="style-underline" class="style-btn" type="button" aria-pressed="false"
+                title="下划线" aria-label="下划线"><span aria-hidden="true"><u>U</u></span></button>
+        <span class="style-control style-control-size">
+          <select id="style-size" aria-label="字号">
+            <option value="">字号</option>
+            <option value="12">12</option>
+            <option value="14">14</option>
+            <option value="16">16</option>
+            <option value="18">18</option>
+            <option value="22">22</option>
+            <option value="24">24</option>
+            <option value="32">32</option>
+          </select>
+        </span>
+        <span class="style-control style-control-color">
+          <input id="style-color" type="color" value="#000000" aria-label="文字颜色" title="文字颜色">
+        </span>
+      </div>
       <div id="editor" class="editor" contenteditable="false" role="textbox" aria-multiline="true" aria-label="协同编辑区" spellcheck="false"></div>
       <div id="remote-cursors" class="remote-cursors" aria-hidden="true"></div>
       <div id="anchor-layer" class="anchor-layer" aria-hidden="true"></div>

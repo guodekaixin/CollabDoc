@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,9 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 public class DocWebSocketHandler extends TextWebSocketHandler {
 
     private static final Logger log = LoggerFactory.getLogger(DocWebSocketHandler.class);
+
+    /** Mirrors StyleController.MAX_OPS_PER_REQUEST for the WS batch path. */
+    private static final int MAX_STYLE_OPS_PER_FRAME = 500;
 
     private final RoomManager roomManager;
     private final DocumentStore documentStore;
@@ -190,6 +194,14 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
         // table with GET /api/docs/{docId}/styles.
         if ("STYLE_SET".equals(messageType)) {
             handleStyleSet(session, room, docId, root, message.getPayload());
+            return;
+        }
+
+        // Batch form of STYLE_SET used by the toolbar.  One frame carries a
+        // selection's worth of writes so a 500-character selection does not
+        // become 500 frames.  Like STYLE_SET it bypasses the RGA path.
+        if ("STYLE_BATCH".equals(messageType)) {
+            handleStyleBatch(session, room, docId, root, message.getPayload());
             return;
         }
 
@@ -499,6 +511,85 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
             log.error("Failed to apply style for document {}: {}", docId, e.getMessage(), e);
             sendError(session, "Could not apply style: " + e.getMessage());
             return;
+        }
+        room.broadcast(payload, session);
+    }
+
+    /**
+     * Applies one {@code STYLE_BATCH} frame: {@code {"type":"STYLE_BATCH",
+     * "ops":[StyleOp, ...]}}.
+     *
+     * <p>The whole frame is validated before anything is written: 1 to
+     * {@value #MAX_STYLE_OPS_PER_FRAME} objects, each parsable as a
+     * {@link StyleOp} with its address fields present.  The document id is
+     * always replaced with the session's, so a frame can never write into a
+     * different document.  A VIEWER, a missing service, malformed JSON, an
+     * out-of-range batch or an invalid value is answered with an
+     * {@code ERROR} frame and the connection stays open.  On success the
+     * original frame is broadcast verbatim to the other room members; the
+     * sender already applied it locally.</p>
+     */
+    private void handleStyleBatch(WebSocketSession session, Room room, String docId,
+                                  JsonNode root, String payload) {
+        if (styleService == null) {
+            sendError(session, "style service unavailable");
+            return;
+        }
+        if (resolveRole(session) == DocRole.VIEWER) {
+            sendError(session, "VIEWER cannot edit this document");
+            return;
+        }
+
+        JsonNode opsNode = root.get("ops");
+        if (opsNode == null || !opsNode.isArray()) {
+            sendError(session, "Malformed STYLE_BATCH: ops must be an array");
+            return;
+        }
+        int size = opsNode.size();
+        if (size < 1 || size > MAX_STYLE_OPS_PER_FRAME) {
+            sendError(session, "Malformed STYLE_BATCH: ops must contain between 1 and "
+                    + MAX_STYLE_OPS_PER_FRAME + " operations");
+            return;
+        }
+
+        List<StyleOp> ops = new ArrayList<>(size);
+        for (JsonNode node : opsNode) {
+            if (node == null || !node.isObject()) {
+                sendError(session, "Malformed STYLE_BATCH: every op must be an object");
+                return;
+            }
+            StyleOp parsed;
+            try {
+                parsed = objectMapper.treeToValue(node, StyleOp.class);
+            } catch (JsonProcessingException | StyleValidationException e) {
+                log.debug("Rejected malformed STYLE_BATCH from {}: {}",
+                        session.getId(), e.getMessage());
+                sendError(session, "Malformed STYLE_BATCH: " + e.getMessage());
+                return;
+            }
+            // The service checks these too; doing it here keeps the
+            // "validate everything, then write" promise for the batch.
+            if (parsed.targetSiteId() == null || parsed.targetSiteId().isBlank()
+                    || parsed.siteId() == null || parsed.siteId().isBlank()) {
+                sendError(session, "Malformed STYLE_BATCH: targetSiteId and siteId are required");
+                return;
+            }
+            ops.add(new StyleOp(docId, parsed.targetLamport(), parsed.targetSiteId(),
+                    parsed.attr(), parsed.value(), parsed.lamport(), parsed.siteId()));
+        }
+
+        for (StyleOp op : ops) {
+            try {
+                styleService.apply(op);
+            } catch (StyleValidationException e) {
+                sendError(session, "Malformed STYLE_BATCH: " + e.getMessage());
+                return;
+            } catch (RuntimeException e) {
+                log.error("Failed to apply style batch for document {}: {}",
+                        docId, e.getMessage(), e);
+                sendError(session, "Could not apply style: " + e.getMessage());
+                return;
+            }
         }
         room.broadcast(payload, session);
     }
