@@ -91,3 +91,29 @@ CREATE TABLE IF NOT EXISTS doc_version (
 -- production deployment applies this statement once via its migration tool.
 CREATE INDEX IF NOT EXISTS idx_doc_version_doc_version
     ON doc_version (doc_id, version_no);
+
+-- Character styles anchored to a CRDT character position.  A row assigns one
+-- attribute ("bold", "paragraph.align", ...) to the character identified by
+-- (target_lamport, target_site_id).  The primary key enforces one winning value
+-- per (character, attribute); conflicting writes are resolved by last-writer-
+-- wins on the (op_lamport, op_site_id) pair and the losing write never lands.
+-- Like comment anchors, the target is not a foreign key because characters live
+-- in the replayed op_log, not in a table.
+-- `value` is quoted because VALUE is a keyword in H2; MySQL accepts backticks
+-- too, so the same DDL works under both engines.
+CREATE TABLE IF NOT EXISTS char_style (
+    doc_id VARCHAR(255) NOT NULL,
+    target_lamport BIGINT NOT NULL,
+    target_site_id VARCHAR(255) NOT NULL,
+    attr VARCHAR(64) NOT NULL,
+    `value` VARCHAR(255) NOT NULL,
+    op_lamport BIGINT NOT NULL,
+    op_site_id VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (doc_id, target_lamport, target_site_id, attr)
+);
+
+-- Supports loading a document's whole style table with one indexed scan.
+-- H2 accepts IF NOT EXISTS; MySQL 8 does not, so production applies this
+-- statement once via its migration tool.
+CREATE INDEX IF NOT EXISTS idx_char_style_doc_id ON char_style (doc_id);

@@ -7,6 +7,9 @@ import com.collabdoc.crdt.Operation;
 import com.collabdoc.crdt.VectorClock;
 import com.collabdoc.metrics.CollabMetrics;
 import com.collabdoc.persistence.DocumentStore;
+import com.collabdoc.style.StyleOp;
+import com.collabdoc.style.StyleService;
+import com.collabdoc.style.StyleValidationException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -47,18 +50,34 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
     private final DocumentStore documentStore;
     private final CollabMetrics metrics;
     private final AwarenessService awarenessService;
+    private final StyleService styleService;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Production wiring.  {@code styleService} is optional so that embedded and
+     * unit-test callers keep using the shorter constructors; when it is absent
+     * a {@code STYLE_SET} frame is answered with an ERROR instead of being
+     * silently dropped.
+     */
     @Autowired
     public DocWebSocketHandler(RoomManager roomManager,
                                DocumentStore documentStore,
                                CollabMetrics metrics,
-                               AwarenessService awarenessService) {
+                               AwarenessService awarenessService,
+                               StyleService styleService) {
         this.roomManager = roomManager;
         this.documentStore = documentStore;
         this.metrics = metrics;
         this.awarenessService = awarenessService;
+        this.styleService = styleService;
         this.objectMapper = createObjectMapper();
+    }
+
+    public DocWebSocketHandler(RoomManager roomManager,
+                               DocumentStore documentStore,
+                               CollabMetrics metrics,
+                               AwarenessService awarenessService) {
+        this(roomManager, documentStore, metrics, awarenessService, null);
     }
 
     /**
@@ -162,6 +181,15 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
         // presence message, not a document mutation.
         if ("AWARENESS_UPDATE".equals(messageType)) {
             handleAwarenessUpdate(session, room, docId, root);
+            return;
+        }
+
+        // Style writes go through the dedicated LWW table, not the RGA, so
+        // they are dispatched before the Operation path.  The original frame
+        // is forwarded verbatim on success; clients pull the authoritative
+        // table with GET /api/docs/{docId}/styles.
+        if ("STYLE_SET".equals(messageType)) {
+            handleStyleSet(session, room, docId, root, message.getPayload());
             return;
         }
 
@@ -426,6 +454,53 @@ public class DocWebSocketHandler extends TextWebSocketHandler {
             log.warn("Could not encode awareness update for document {}: {}",
                     docId, e.getMessage());
         }
+    }
+
+    /**
+     * Applies one {@code STYLE_SET} frame.
+     *
+     * <p>The frame is the JSON form of a {@link StyleOp} plus its {@code type}
+     * discriminator.  The document id always comes from the session, never
+     * from the frame, so a client cannot write styles into another document.
+     * A VIEWER, a missing style service, malformed JSON or a rejected value is
+     * answered with an {@code ERROR} frame; the session stays open.  On success
+     * the original frame is broadcast verbatim to the other room members.</p>
+     */
+    private void handleStyleSet(WebSocketSession session, Room room, String docId,
+                                JsonNode root, String payload) {
+        if (styleService == null) {
+            sendError(session, "style service unavailable");
+            return;
+        }
+        // The generic write gate below is never reached for STYLE_SET because
+        // this branch returns, so the VIEWER check is repeated here.
+        if (resolveRole(session) == DocRole.VIEWER) {
+            sendError(session, "VIEWER cannot edit this document");
+            return;
+        }
+
+        StyleOp parsed;
+        try {
+            parsed = objectMapper.treeToValue(root, StyleOp.class);
+        } catch (JsonProcessingException e) {
+            log.debug("Rejected malformed STYLE_SET from {}: {}", session.getId(), e.getMessage());
+            sendError(session, "Malformed STYLE_SET: " + e.getMessage());
+            return;
+        }
+
+        StyleOp op = new StyleOp(docId, parsed.targetLamport(), parsed.targetSiteId(),
+                parsed.attr(), parsed.value(), parsed.lamport(), parsed.siteId());
+        try {
+            styleService.apply(op);
+        } catch (StyleValidationException e) {
+            sendError(session, "Malformed STYLE_SET: " + e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            log.error("Failed to apply style for document {}: {}", docId, e.getMessage(), e);
+            sendError(session, "Could not apply style: " + e.getMessage());
+            return;
+        }
+        room.broadcast(payload, session);
     }
 
     /**
