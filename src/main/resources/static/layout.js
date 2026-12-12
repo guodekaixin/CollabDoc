@@ -102,9 +102,9 @@
   }
 
   function initPanels() {
-    /* R2: every panel can collapse, including the presence popover's, so the
-       selector is no longer limited to the sidebar. */
-    var buttons = document.querySelectorAll('.panel-toggle');
+    /* R2-fix: only the sidebar panels have a collapse control; the presence
+       popover closes from its head instead (initPresencePopover). */
+    var buttons = document.querySelectorAll('.sidebar .panel-toggle');
     var collapsedIds = readCollapsedIds();
 
     for (var i = 0; i < buttons.length; i++) {
@@ -572,6 +572,11 @@
       popover.hidden = true;
       toggle.setAttribute('aria-expanded', 'false');
       if (returnFocus) toggle.focus();
+    }
+
+    var panelHead = popover.querySelector('#presence-panel .panel-head');
+    if (panelHead) {
+      panelHead.addEventListener('click', function () { closePopover(true); });
     }
 
     toggle.addEventListener('click', function (event) {

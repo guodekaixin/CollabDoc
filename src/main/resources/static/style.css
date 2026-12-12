@@ -780,21 +780,17 @@ body.resizing-sidebar {
 }
 
 /* WO-23: collapse/expand control at the right end of a head.
-   R2: a horizontal chevron + label pill instead of a 24px square. */
+   R2-fix: a bare 24px chevron button, no label and no pill chrome. */
 .panel-toggle {
   position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
-  width: auto;
+  width: 24px;
   height: 24px;
-  margin-left: 2px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: transparent;
+  border: none;
   color: var(--muted);
   font-family: var(--font-sans);
   cursor: pointer;
@@ -822,19 +818,17 @@ body.resizing-sidebar {
   white-space: nowrap;
 }
 
-/* Collapsed panels point the chevron at the closed state. */
+/* Collapsed panels point the chevron up: expanded = v (down), collapsed = ^. */
 .panel-toggle.is-collapsed .toggle-icon {
-  transform: rotate(-90deg);
+  transform: rotate(180deg);
 }
 
 /* R2: state class may live on the button or an ancestor; both rotate. */
 .is-collapsed .toggle-icon {
-  transform: rotate(-90deg);
+  transform: rotate(180deg);
 }
 
 .panel-toggle:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
   color: var(--text);
 }
 
