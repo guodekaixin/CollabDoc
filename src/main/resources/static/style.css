@@ -633,6 +633,44 @@ svg.rail-icon {
   font-size: 12px;
 }
 
+/* R3: opening the presence list retracts the rail avatar stack upward. */
+.rail-presence-avatars {
+  max-height: 240px;
+  overflow: hidden;
+  transition: max-height 0.3s var(--ease), opacity 0.25s var(--ease),
+    transform 0.3s var(--ease);
+}
+.rail-presence.is-presence-open .rail-presence-avatars {
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+/* R3: the detail panel and its rows expand downward when opened. */
+.presence-popover.is-open {
+  transform-origin: top left;
+  animation: presence-panel-in 0.26s var(--ease) both;
+}
+@keyframes presence-panel-in {
+  from { opacity: 0; transform: translateY(-8px) scaleY(0.96); }
+  to   { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+.presence-popover.is-open .presence-list .presence-item {
+  animation: presence-item-in 0.3s var(--ease) both;
+}
+@keyframes presence-item-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.presence-popover.is-open .presence-list .presence-item:nth-child(1) { animation-delay: 0.02s; }
+.presence-popover.is-open .presence-list .presence-item:nth-child(2) { animation-delay: 0.06s; }
+.presence-popover.is-open .presence-list .presence-item:nth-child(3) { animation-delay: 0.10s; }
+.presence-popover.is-open .presence-list .presence-item:nth-child(4) { animation-delay: 0.14s; }
+.presence-popover.is-open .presence-list .presence-item:nth-child(5) { animation-delay: 0.18s; }
+.presence-popover.is-open .presence-list .presence-item:nth-child(6) { animation-delay: 0.22s; }
+.presence-popover.is-open .presence-list .presence-item:nth-child(7) { animation-delay: 0.26s; }
+.presence-popover.is-open .presence-list .presence-item:nth-child(8) { animation-delay: 0.30s; }
+
 /* The chevron points down when closed and right when the list is open. */
 #presence-toggle[aria-expanded="true"] .toggle-icon {
   transform: rotate(-90deg);
@@ -762,7 +800,8 @@ body.resizing-sidebar {
   /* R2: the whole bar toggles the panel; only real controls opt out. */
   cursor: pointer;
   border-radius: var(--radius-xs);
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease),
+    margin-bottom 0.3s var(--ease);
   position: relative;
   -webkit-user-select: none;
   user-select: none;
@@ -859,7 +898,23 @@ body.resizing-sidebar {
   transform: translateY(1px);
 }
 
-.panel.collapsed > :not(.panel-head) {
+/* R3: animate body height with the 0fr->1fr grid trick (smooth collapse). */
+.panel-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.3s var(--ease), opacity 0.24s var(--ease);
+  opacity: 1;
+}
+.panel-body > .panel-body-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.panel.collapsed > .panel-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+/* Safety for any panel body that is not wrapped. */
+.panel.collapsed > :not(.panel-head):not(.panel-body) {
   display: none !important;
 }
 

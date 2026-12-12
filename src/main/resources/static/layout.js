@@ -535,6 +535,7 @@
   function initPresencePopover() {
     var toggle = document.getElementById('presence-toggle');
     var popover = document.getElementById('presence-popover');
+    var railPresence = document.getElementById('rail-presence');
     if (!toggle || !popover) return;
 
     function isOpen() {
@@ -560,6 +561,10 @@
 
     function openPopover() {
       popover.hidden = false;
+      if (railPresence) railPresence.classList.add('is-presence-open');
+      popover.classList.remove('is-open');
+      void popover.offsetWidth; // force reflow so the animation replays
+      popover.classList.add('is-open');
       positionPopover();
       toggle.setAttribute('aria-expanded', 'true');
       var first = popover.querySelector(
@@ -569,6 +574,8 @@
     }
 
     function closePopover(returnFocus) {
+      popover.classList.remove('is-open');
+      if (railPresence) railPresence.classList.remove('is-presence-open');
       popover.hidden = true;
       toggle.setAttribute('aria-expanded', 'false');
       if (returnFocus) toggle.focus();

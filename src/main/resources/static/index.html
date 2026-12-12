@@ -290,6 +290,7 @@
           <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
         </div>
 
+        <div class="panel-body"><div class="panel-body-inner">
         <form id="doc-form" class="doc-form" novalidate>
           <label class="doc-field" for="doc-input">
             <span class="field-label">文档 ID</span>
@@ -313,6 +314,7 @@
         <p class="hint">
           登录后默认打开与用户名同名的私有文档；也可以输入文档 ID，打开所有者共享给你的文档。
         </p>
+        </div></div>
       </section>
 
       <section id="comments-panel" class="comments-panel panel" role="tabpanel"
@@ -327,6 +329,7 @@
           <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
         </div>
 
+        <div class="panel-body"><div class="panel-body-inner">
         <p id="comment-anchor-hint" class="comment-anchor-hint">在正文中放置光标后即可评论</p>
 
         <div id="comments-list" class="comments-list" aria-live="polite">
@@ -346,6 +349,7 @@
         </form>
 
         <p id="comment-message" class="notice" role="status" aria-live="polite"></p>
+        </div></div>
       </section>
 
       <section id="history-panel" class="history-panel panel" role="tabpanel"
@@ -356,6 +360,7 @@
           <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
         </div>
 
+        <div class="panel-body"><div class="panel-body-inner">
         <form id="version-form" class="version-form" novalidate>
           <label class="version-field" for="version-label">
             <span class="field-label">版本标签（可选）</span>
@@ -380,6 +385,7 @@
           <div id="history-diff-body" class="history-diff-body"></div>
           <button id="version-restore" class="doc-btn" type="button">恢复到此版本</button>
         </div>
+        </div></div>
       </section>
 
       <section id="members-panel" class="members-panel panel" role="tabpanel"
@@ -389,6 +395,7 @@
           <span class="panel-sub">仅 OWNER 可见</span>
           <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
         </div>
+        <div class="panel-body"><div class="panel-body-inner">
         <ul id="members-list" class="members-list">
           <li class="members-empty">加载中…</li>
         </ul>
@@ -408,6 +415,7 @@
           <button id="grant-submit" class="doc-btn doc-btn-primary" type="submit">授权</button>
         </form>
         <p id="grant-message" class="notice" role="status" aria-live="polite"></p>
+        </div></div>
       </section>
     </aside>
 

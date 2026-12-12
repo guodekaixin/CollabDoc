@@ -190,6 +190,23 @@
   /* At most five names in the rail; anything beyond becomes the ellipsis. */
   var RAIL_AVATAR_LIMIT = 5;
 
+  /* Self first, then the server's other users, de-duplicated by username. */
+  function presenceDisplayList() {
+    var list = [];
+    var seen = {};
+    if (currentUsername) {
+      list.push({ username: currentUsername });
+      seen[currentUsername] = true;
+    }
+    users.forEach(function (u) {
+      if (u && typeof u.username === 'string' && !seen[u.username]) {
+        list.push(u);
+        seen[u.username] = true;
+      }
+    });
+    return list;
+  }
+
   function renderRailAvatars() {
     if (!railAvatars) {
       return;
@@ -199,9 +216,7 @@
       return;
     }
 
-    var names = users.filter(function (user) {
-      return user && typeof user.username === 'string';
-    });
+    var names = presenceDisplayList();
 
     for (var i = 0; i < names.length && i < RAIL_AVATAR_LIMIT; i += 1) {
       var item = document.createElement('li');
@@ -232,20 +247,18 @@
     }
 
     presencePanel.hidden = false;
+    var list = presenceDisplayList();
     if (presenceCount) {
-      presenceCount.textContent = String(users.length);
+      presenceCount.textContent = String(list.length);
     }
 
-    var others = users.filter(function (user) {
-      return user && user.username !== currentUsername;
-    });
-    if (!users.length || !others.length) {
+    if (!list.length) {
       emptyPresenceRow();
       return;
     }
 
     presenceList.textContent = '';
-    users.forEach(function (user) {
+    list.forEach(function (user) {
       if (!user || typeof user.username !== 'string') {
         return;
       }
