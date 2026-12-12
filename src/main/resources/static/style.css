@@ -4024,3 +4024,98 @@ svg.rail-icon-theme {
     width: 180px;
   }
 }
+
+/* Generic dropdown for the remaining native selects. Same look as the
+   comments filter; the menu is portaled to <body> to escape panel clipping. */
+.ui-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.ui-select-native {
+  display: none;
+}
+.ui-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-base) var(--ease);
+}
+.ui-select-trigger:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+.ui-select-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.ui-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+.ui-select-caret {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  transition: transform 0.2s var(--ease);
+}
+.ui-select-trigger[aria-expanded="true"] .ui-select-caret {
+  transform: rotate(180deg);
+}
+.ui-select-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 96px;
+  max-width: 260px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ui-select-menu[hidden] {
+  display: none;
+}
+.ui-select-option {
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.ui-select-option:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.ui-select-option[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong, var(--accent));
+  font-weight: 600;
+}
+.ui-select-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
