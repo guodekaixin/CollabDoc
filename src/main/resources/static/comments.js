@@ -1138,6 +1138,78 @@
 
   filterSelect.addEventListener('change', renderComments);
 
+  /* Custom dropdown UI for the comment filter. Drives the hidden #comments-filter
+     select so filterMode()/renderComments keep working unchanged. */
+  (function initCommentsFilterDropdown() {
+    var wrap = document.getElementById('comments-filter-wrap');
+    var trigger = document.getElementById('comments-filter-button');
+    var menu = document.getElementById('comments-filter-menu');
+    var label = document.getElementById('comments-filter-label');
+    if (!filterSelect || !wrap || !trigger || !menu || !label) return;
+
+    function optionNodes() {
+      return Array.prototype.slice.call(menu.querySelectorAll('.comments-filter-option'));
+    }
+    function currentValue() {
+      var v = filterSelect.value;
+      return v === 'open' || v === 'resolved' ? v : 'all';
+    }
+    function sync() {
+      var v = currentValue();
+      optionNodes().forEach(function (opt) {
+        var on = opt.getAttribute('data-value') === v;
+        opt.setAttribute('aria-selected', on ? 'true' : 'false');
+        if (on) label.textContent = opt.textContent.trim();
+      });
+    }
+    function onDocClick(e) {
+      if (!wrap.contains(e.target)) close();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { close(); trigger.focus(); }
+    }
+    function open() {
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      document.addEventListener('click', onDocClick, true);
+      document.addEventListener('keydown', onKey, true);
+    }
+    function close() {
+      menu.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', onDocClick, true);
+      document.removeEventListener('keydown', onKey, true);
+    }
+    function choose(value) {
+      if (filterSelect.value !== value) {
+        filterSelect.value = value;
+        filterSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      sync();
+      close();
+      trigger.focus();
+    }
+
+    trigger.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (menu.hidden) open(); else close();
+    });
+    optionNodes().forEach(function (opt) {
+      opt.tabIndex = 0;
+      opt.addEventListener('click', function (e) {
+        e.stopPropagation();
+        choose(opt.getAttribute('data-value'));
+      });
+      opt.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          choose(opt.getAttribute('data-value'));
+        }
+      });
+    });
+    sync();
+  })();
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     if (busy) {
