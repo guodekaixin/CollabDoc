@@ -763,6 +763,29 @@ body.resizing-sidebar {
   cursor: pointer;
   border-radius: var(--radius-xs);
   transition: background-color var(--dur-fast) var(--ease);
+  position: relative;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* R2-fix3: text is the visual bottom layer; a transparent top mask takes the
+   clicks so rapid double-clicks never select the title text. */
+.panel-head::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+
+/* Real controls must sit above the mask so they stay clickable. */
+.panel-head .panel-toggle,
+.panel-head select,
+.panel-head input,
+.panel-head button,
+.panel-head a {
+  position: relative;
+  z-index: 1;
 }
 
 .panel-head:hover {
