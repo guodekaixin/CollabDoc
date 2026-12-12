@@ -474,10 +474,11 @@ select {
   box-shadow: none;
 }
 
-/* One visible focus ring for every control. */
+/* One visible focus ring for every control. Inset so it is not clipped by
+   .panel-body-inner { overflow: hidden } during the collapse animation. */
 :where(button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
   box-shadow: none;
 }
 
@@ -1015,7 +1016,7 @@ body.resizing-sidebar {
 
 .recent-doc:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 /* Inline notices */
@@ -1778,12 +1779,11 @@ body.resizing-sidebar {
     background-color var(--dur-base) var(--ease);
 }
 
-/* 聚焦时只保留一圈紧贴边框的蓝色选中框，避免 border + outline-offset 产生双线 */
+/* 边框也变蓝，和全局内收 outline 连成一圈；不使用外扩 box-shadow（会被裁切） */
 .comment-input:focus-visible,
 .comment-reply-input:focus-visible {
-  outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: none;
 }
 
 .comment-input::placeholder {
@@ -2058,7 +2058,7 @@ body.resizing-sidebar {
 
 .anchor-pin:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 /* Card highlight when a pin or a card is activated. */
@@ -2880,7 +2880,7 @@ body.resizing-sidebar {
 
 .history-diff-back:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .history-diff-head strong {
