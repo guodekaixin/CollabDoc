@@ -75,6 +75,21 @@
     if (!button) return;
     button.classList.toggle('is-collapsed', collapsed);
     button.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    button.setAttribute('aria-label', collapsed ? '展开面板' : '收起面板');
+    var text = button.querySelector('.toggle-text');
+    if (text) text.textContent = collapsed ? '展开' : '收起';
+  }
+
+  /* The whole head is the hit area, not just the small pill. Clicks on real
+     controls (the comments filter) and on the pill itself return: the pill's
+     own handler below runs, and stopping here would double-toggle. */
+  function onPanelHeadClick(panel, event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest('select,input,button,a')) return;
+    if (target.closest('.panel-toggle')) return;
+    setPanelCollapsed(panel, !panel.classList.contains('collapsed'));
+    persistCollapsedPanels();
   }
 
   function persistCollapsedPanels() {
@@ -87,7 +102,9 @@
   }
 
   function initPanels() {
-    var buttons = document.querySelectorAll('.sidebar .panel-toggle');
+    /* R2: every panel can collapse, including the presence popover's, so the
+       selector is no longer limited to the sidebar. */
+    var buttons = document.querySelectorAll('.panel-toggle');
     var collapsedIds = readCollapsedIds();
 
     for (var i = 0; i < buttons.length; i++) {
@@ -102,6 +119,13 @@
           setPanelCollapsed(panel, next);
           persistCollapsedPanels();
         });
+
+        var head = button.closest('.panel-head');
+        if (head) {
+          head.addEventListener('click', function (event) {
+            onPanelHeadClick(panel, event);
+          });
+        }
       })(buttons[i]);
     }
   }
@@ -490,6 +514,12 @@
     function sync() {
       var text = (countEl.textContent || '').replace(/\s+/g, '');
       badge.textContent = text || '0';
+      /* R2: the rail toggle is now an unlabelled chevron, so its label carries
+         the count the dot used to imply. */
+      var toggle = document.getElementById('presence-toggle');
+      if (toggle) {
+        toggle.setAttribute('aria-label', '在线成员，' + (text || '0') + ' 人在线');
+      }
     }
 
     sync();
@@ -511,8 +541,26 @@
       return !popover.hidden;
     }
 
+    /* R2: the popover hangs off the presence block instead of the bottom of
+       the rail. Absolute placement is measured in document space, fixed
+       (the phone breakpoint) in viewport space. When the rail is hidden the
+       toggle has no box, so the inline offsets are dropped and the phone CSS
+       keeps owning the placement (the more menu still opens it there). */
+    function positionPopover() {
+      var rect = toggle.getBoundingClientRect();
+      if (!rect.width && !rect.height) {
+        popover.style.top = '';
+        popover.style.bottom = '';
+        return;
+      }
+      var fixed = window.getComputedStyle(popover).position === 'fixed';
+      popover.style.top = Math.round(rect.top + (fixed ? 0 : window.scrollY)) + 'px';
+      popover.style.bottom = 'auto';
+    }
+
     function openPopover() {
       popover.hidden = false;
+      positionPopover();
       toggle.setAttribute('aria-expanded', 'true');
       var first = popover.querySelector(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -815,7 +863,13 @@
     var logout = document.getElementById('more-logout');
     if (logout) logout.addEventListener('click', function () { forward('auth-logout'); });
     var presence = document.getElementById('more-presence');
-    if (presence) presence.addEventListener('click', function () { forward('presence-toggle'); });
+    if (presence) presence.addEventListener('click', function (event) {
+      /* The forwarded .click() opens the popover; if this original click kept
+         bubbling, initPresencePopover's document listener would see a target
+         outside the popover/toggle and close it again. */
+      event.stopPropagation();
+      forward('presence-toggle');
+    });
 
     var themes = menu.querySelectorAll('.more-theme');
     for (var i = 0; i < themes.length; i += 1) {

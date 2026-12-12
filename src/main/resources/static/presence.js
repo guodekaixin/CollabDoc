@@ -19,6 +19,8 @@
 
   var presencePanel = document.getElementById('presence-panel');
   var presenceList = document.getElementById('presence-list');
+  /* R2: the rail's permanent avatar stack; the popover keeps the full list. */
+  var railAvatars = document.getElementById('rail-presence-avatars');
   var presenceCount = presencePanel
     ? presencePanel.querySelector('.presence-count')
     : null;
@@ -185,7 +187,41 @@
     presenceList.appendChild(empty);
   }
 
+  /* At most five names in the rail; anything beyond becomes the ellipsis. */
+  var RAIL_AVATAR_LIMIT = 5;
+
+  function renderRailAvatars() {
+    if (!railAvatars) {
+      return;
+    }
+    railAvatars.textContent = '';
+    if (!loggedIn) {
+      return;
+    }
+
+    var names = users.filter(function (user) {
+      return user && typeof user.username === 'string';
+    });
+
+    for (var i = 0; i < names.length && i < RAIL_AVATAR_LIMIT; i += 1) {
+      var item = document.createElement('li');
+      item.className = 'rail-avatar';
+      item.style.backgroundColor = colorFor(names[i].username);
+      item.textContent = initialOf(names[i].username);
+      item.title = names[i].username;
+      railAvatars.appendChild(item);
+    }
+
+    if (names.length > RAIL_AVATAR_LIMIT) {
+      var more = document.createElement('li');
+      more.className = 'rail-avatars-more';
+      more.textContent = '…';
+      railAvatars.appendChild(more);
+    }
+  }
+
   function renderPresence() {
+    renderRailAvatars();
     if (!loggedIn) {
       presencePanel.hidden = true;
       presenceList.textContent = '';

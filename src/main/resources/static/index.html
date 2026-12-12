@@ -259,12 +259,19 @@
           <span class="rail-label">成员</span>
         </button>
       </div>
-      <button id="presence-toggle" class="rail-btn rail-btn-utility" type="button"
-              aria-expanded="false" aria-controls="presence-popover"
-              title="在线成员" aria-label="在线成员">
-        <span class="rail-icon rail-icon-dot" aria-hidden="true"></span>
-        <span id="rail-badge-presence" class="rail-badge">0</span>
-      </button>
+      <!-- R2: presence is a permanent block under the tabs: a separator, the
+           chevron toggle, then the avatar stack. The full list still opens in
+           #presence-popover. -->
+      <div id="rail-presence" class="rail-presence">
+        <div class="rail-sep" role="separator"></div>
+        <button id="presence-toggle" class="rail-btn" type="button"
+                aria-expanded="false" aria-controls="presence-popover"
+                title="在线成员" aria-label="在线成员">
+          <svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+          <span id="rail-badge-presence" class="rail-badge">0</span>
+        </button>
+        <ul id="rail-presence-avatars" class="rail-presence-avatars"></ul>
+      </div>
       <button id="theme-toggle" class="rail-btn rail-btn-utility" type="button"
               aria-expanded="false" aria-controls="theme-popover"
               title="主题" aria-label="主题">
@@ -280,7 +287,7 @@
         <div class="panel-head">
           <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-doc"></use></svg>文档</h2>
           <span class="panel-sub">切换或新建</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg><span class="toggle-text">收起</span></button>
         </div>
 
         <form id="doc-form" class="doc-form" novalidate>
@@ -317,7 +324,7 @@
             <option value="all" selected>全部</option>
             <option value="resolved">已解决</option>
           </select>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg><span class="toggle-text">收起</span></button>
         </div>
 
         <p id="comment-anchor-hint" class="comment-anchor-hint">在正文中放置光标后即可评论</p>
@@ -346,7 +353,7 @@
         <div class="panel-head">
           <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-history"></use></svg>版本历史</h2>
           <span id="history-count" class="panel-sub">0</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg><span class="toggle-text">收起</span></button>
         </div>
 
         <form id="version-form" class="version-form" novalidate>
@@ -380,7 +387,7 @@
         <div class="panel-head">
           <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-users"></use></svg>成员与授权</h2>
           <span class="panel-sub">仅 OWNER 可见</span>
-          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
+          <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg><span class="toggle-text">收起</span></button>
         </div>
         <ul id="members-list" class="members-list">
           <li class="members-empty">加载中…</li>
@@ -422,7 +429,7 @@
       <div class="panel-head">
         <h2><svg class="panel-head-icon" aria-hidden="true" focusable="false"><use href="#i-users"></use></svg>在线</h2>
         <span class="presence-count panel-sub">0</span>
-        <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起或展开面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg></button>
+        <button class="panel-toggle" type="button" aria-expanded="true" title="收起/展开" aria-label="收起面板"><svg class="toggle-icon" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg><span class="toggle-text">收起</span></button>
       </div>
       <ul id="presence-list" class="presence-list">
         <li class="presence-empty">只有你一个人在线</li>

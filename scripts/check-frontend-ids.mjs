@@ -11,6 +11,7 @@ const REQUIRED = [
   'doc-form', 'doc-input', 'doc-open', 'doc-new', 'doc-current', 'doc-role', 'doc-message',
   'statusbar', 'status-connection', 'status-doc', 'status-role', 'status-site',
   'status-chars', 'status-error',
+  'rail-presence', 'presence-toggle', 'rail-presence-avatars',
   'editor', 'members-panel', 'members-list', 'grant-form', 'grant-username',
   'grant-role', 'grant-submit', 'grant-message',
 ];

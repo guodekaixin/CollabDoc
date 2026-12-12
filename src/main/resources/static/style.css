@@ -583,6 +583,61 @@ svg.rail-icon {
   background: var(--role-viewer, #475569);
 }
 
+/* R2: permanent presence block under the tabs: separator, chevron toggle and
+   the avatar stack (five names at most, then an ellipsis). */
+.rail-presence {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rail-sep {
+  width: 24px;
+  height: 1px;
+  margin: 2px 0;
+  background: var(--border);
+}
+
+.rail-presence-avatars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-avatar,
+.rail-avatars-more {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.rail-avatars-more {
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The chevron points down when closed and right when the list is open. */
+#presence-toggle[aria-expanded="true"] .toggle-icon {
+  transform: rotate(-90deg);
+}
+
 .sidebar {
   width: var(--sidebar-width, 380px);
   flex: 0 0 auto;
@@ -704,6 +759,14 @@ body.resizing-sidebar {
   gap: 2px 10px;
   margin-bottom: var(--space-3);
   min-width: 0;
+  /* R2: the whole bar toggles the panel; only real controls opt out. */
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.panel-head:hover {
+  background: var(--surface-hover);
 }
 
 .panel-head h2 {
@@ -716,27 +779,30 @@ body.resizing-sidebar {
   letter-spacing: 0.01em;
 }
 
-/* WO-23: small square collapse/expand control at the right end of a head. */
+/* WO-23: collapse/expand control at the right end of a head.
+   R2: a horizontal chevron + label pill instead of a 24px square. */
 .panel-toggle {
   position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
+  gap: var(--space-1);
+  width: auto;
   height: 24px;
   margin-left: 2px;
-  padding: 0;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--muted);
+  font-family: var(--font-sans);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
-/* The 24px square is deliberate; the tap/click target is 32px. */
+/* The visual pill is small; the tap/click target stays at least 32px. */
 .panel-toggle::after {
   content: "";
   position: absolute;
@@ -749,8 +815,20 @@ body.resizing-sidebar {
   transition: transform var(--dur-base) var(--ease);
 }
 
+/* R2: the label names the action, so the state is readable without the icon. */
+.toggle-text {
+  font-size: var(--text-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
 /* Collapsed panels point the chevron at the closed state. */
 .panel-toggle.is-collapsed .toggle-icon {
+  transform: rotate(-90deg);
+}
+
+/* R2: state class may live on the button or an ancestor; both rotate. */
+.is-collapsed .toggle-icon {
   transform: rotate(-90deg);
 }
 
@@ -1605,11 +1683,13 @@ body.resizing-sidebar {
    -------------------------------------------------------------------------- */
 
 /* WO-35 P3: presence lives in a popover anchored to the rail, floating over
-   the shell instead of stacking a fifth card in the sidebar. */
+   the shell instead of stacking a fifth card in the sidebar.
+   R2: it now hangs beside the presence block; openPopover() measures the
+   toggle's rect, so this top is only the no-JS fallback. */
 .presence-popover {
   position: absolute;
   left: calc(56px + var(--space-2));
-  bottom: var(--space-4);
+  top: 240px;
   z-index: 60;
   width: 240px;
   max-height: 60vh;
@@ -2271,6 +2351,9 @@ body.resizing-sidebar {
      more menu and sits above the bar. */
   .presence-popover {
     position: fixed;
+    /* The rail (and its presence block) is hidden here, so keep this one
+       bottom-anchored instead of using the desktop top fallback. */
+    top: auto;
     left: 8px;
     right: 8px;
     bottom: calc(48px + env(safe-area-inset-bottom) + 8px);
@@ -2322,6 +2405,7 @@ body.resizing-sidebar {
 
   .presence-popover {
     position: fixed;
+    top: auto;
     left: 8px;
     right: 8px;
     bottom: 8px;
@@ -3510,7 +3594,9 @@ svg.rail-icon-theme {
   width: 168px;
   max-height: none;
   overflow: visible;
-  /* Clear the status bar, otherwise the last option sits under it. */
+  /* R2: the shared top fallback does not apply; this one stays bottom-anchored
+     to the theme toggle. Clear the status bar so the last option is visible. */
+  top: auto;
   bottom: calc(var(--space-4) + 40px);
   padding: var(--space-2);
 }
@@ -3711,6 +3797,7 @@ svg.rail-icon-theme {
 }
 
 :root[data-theme="dark"] .rail-badge,
+:root[data-theme="dark"] .rail-avatar,
 :root[data-theme="dark"] .anchor-pin,
 :root[data-theme="dark"] .anchor-flash::after,
 :root[data-theme="dark"] .presence-avatar,
