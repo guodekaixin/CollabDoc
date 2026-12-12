@@ -827,10 +827,6 @@ body.resizing-sidebar {
   z-index: 1;
 }
 
-.panel-head:hover {
-  background: var(--surface-hover);
-}
-
 .panel-head h2 {
   display: flex;
   align-items: center;
@@ -1433,20 +1429,34 @@ body.resizing-sidebar {
    -------------------------------------------------------------------------- */
 
 .comments-filter {
-  padding: 4px 8px;
-  border: 1px solid var(--border-strong);
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 5px 24px 5px 10px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888888' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px;
   color: var(--text-soft);
   font-size: 12px;
+  font-weight: 500;
   line-height: 1.4;
+  color-scheme: light dark;
   cursor: pointer;
-  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease),
-    background-color var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-base) var(--ease);
 }
-
 .comments-filter:hover {
-  border-color: var(--border-hover, #b6bdc9);
+  border-color: var(--border-strong);
+  background-color: var(--surface-hover);
+}
+.comments-filter:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
 }
 
 .comment-anchor-hint {
